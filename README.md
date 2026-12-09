@@ -1,7 +1,7 @@
 # Drift
 *The unexpectedly large impact of the moon.*
 
-Passion project by **Senne De Backer** (Devine, 2026–2027) · Blog: https://senne-debacker.github.io/drift/
+Passion project by **Senne De Backer** (Devine, 2026–2027) · Website: https://senne-debacker.github.io/drift/ (home, planning, blog) · CMS: [Pages CMS](https://app.pagescms.org)
 
 ![Concept render of Drift](docs/assets/drift-installation.jpg)
 
@@ -39,7 +39,8 @@ WebGPU · Three.js (TSL) · ESP32 · ToF sensors · Open-Meteo Marine · Meetnet
 | 1–7 Feb | Polish, sound, final video, documentation |
 
 ## Repo structure
-- `docs/` – the blog (GitHub Pages)
+- `docs/` – the website: home, planning, blog (Jekyll on GitHub Pages)
+- `.pages.yml` – CMS config: edit posts and planning at app.pagescms.org
 - `research/` – research notes and links
 - `prototypes/` – code experiments (coming soon)
 - `hardware/` – sphere, projector and sensor notes

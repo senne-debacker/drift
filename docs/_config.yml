@@ -1,5 +1,7 @@
 title: Drift
-description: The unexpectedly large impact of the moon · passion project blog by Senne De Backer
-theme: minima
+description: The unexpectedly large impact of the moon · passion project by Senne De Backer
 baseurl: /drift
+url: https://senne-debacker.github.io
 author: Senne De Backer
+permalink: /blog/:year/:month/:day/:title/
+exclude: [README.md]

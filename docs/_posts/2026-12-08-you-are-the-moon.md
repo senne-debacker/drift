@@ -1,4 +1,6 @@
 ---
+layout: post
+date: 2026-12-08
 title: "You are the moon"
 ---
 What moves the sea the most? Not the wind: **the moon**. Twice a day it moves every ocean on Earth.
@@ -11,4 +13,4 @@ For the final version I want a sphere of at least 1 m. Plan: test first with a s
 
 I also made a 3D concept model and a render of the installation for the pitch.
 
-![Concept render](/drift/assets/drift-installation.jpg)
+![Concept render]({{ site.baseurl }}/assets/drift-installation.jpg)

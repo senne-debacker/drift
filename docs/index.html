@@ -1,0 +1,26 @@
+---
+layout: default
+tab: home
+---
+<section class="hero">
+  <p class="label">Passion project</p>
+  <h1>Drift</h1>
+  <p class="sub">the unexpectedly large impact of the moon</p>
+</section>
+<img class="render" src="{{ '/assets/drift-installation.jpg' | relative_url }}" alt="Concept render: a glowing Earth on a pedestal in a dark room, with two visitors on either side">
+<section class="prose">
+  <h2>Concept</h2>
+  <p>Twice a day, the moon moves every ocean on Earth, and we hardly ever think about it. Drift makes that impact something you can feel.</p>
+  <p>A small Earth of at least one metre floats in a dark room: a sphere projected from the inside, with oceans in the low-poly style of my WebGPU game <em>Wake</em>. The seas show today's live weather, and day and night follow the real clock. When nobody is around, the tide follows the real moon.</p>
+  <p>Step up to the sphere and <strong>you become the moon</strong>. Sensors in the base feel where you stand, and the oceans rise towards you. The closer you come, the harder you pull, and a second bulge rises on the far side of the world, where you cannot see it. Together, visitors strengthen or cancel each other's pull.</p>
+  <h2>Research question</h2>
+  <p class="quote">How can live ocean data, a spherical projection and the presence of visitors turn the pull of the moon into an experience you feel instead of read?</p>
+  <ol>
+    <li>How do I project a WebGPU scene from the inside onto a sphere without distortion?</li>
+    <li>How do I turn global live ocean data into a beautiful, non-informative water shader?</li>
+    <li>How do I detect where visitors stand around the sphere (ToF sensors on an ESP32)?</li>
+    <li>How do I translate tidal physics into an image you understand at once?</li>
+  </ol>
+  <h2>Tech</h2>
+  <p class="tags"><span>WebGPU</span><span>Three.js · TSL</span><span>ESP32</span><span>ToF sensors</span><span>Live ocean data</span><span>Fisheye projection</span></p>
+</section>

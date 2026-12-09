@@ -1,0 +1,21 @@
+---
+layout: default
+tab: planning
+title: Planning
+---
+<section class="hero small">
+  <p class="label">Until the jury · week of 8 February</p>
+  <h1>Planning</h1>
+</section>
+<ol class="plan">
+{% for item in site.data.planning.weeks %}
+  <li class="{{ item.status }}">
+    <span class="when">{{ item.period }}</span>
+    <div>
+      <h3>{{ item.goal }}</h3>
+      {% if item.tasks %}<ul>{% for t in item.tasks %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+    <span class="status">{{ item.status }}</span>
+  </li>
+{% endfor %}
+</ol>

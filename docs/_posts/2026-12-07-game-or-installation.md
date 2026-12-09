@@ -1,4 +1,6 @@
 ---
+layout: post
+date: 2026-12-07
 title: "Game or installation?"
 ---
 Combining Wake, live data and a sphere raised a big question: is it a personal game or a public installation? The full game can't be played by several people at once on one sphere.

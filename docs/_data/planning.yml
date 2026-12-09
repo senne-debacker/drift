@@ -1,0 +1,42 @@
+weeks:
+  - period: "Until 9 Dec"
+    goal: "Concept and pitch"
+    status: done
+    tasks:
+      - "Brainstorm, Drift v1 (North Sea), feedback"
+      - "New direction: Wake, live data and a sphere"
+      - "Final concept: you are the moon"
+      - "Pitch"
+  - period: "9 – 20 Dec"
+    goal: "Small test sphere"
+    status: doing
+    tasks:
+      - "Order a 30–40 cm sphere, laser pico projector and fisheye lens"
+      - "First fisheye render of the Wake ocean"
+      - "Test projection through acrylic and PE"
+  - period: "Christmas break"
+    goal: "Live data and tides"
+    status: todo
+    tasks:
+      - "Compare global ocean data sources"
+      - "Live waves, wind and clouds in the water shader"
+      - "Tide shader driven by the real moon and sun"
+  - period: "4 – 17 Jan"
+    goal: "Visitors as moons"
+    status: todo
+    tasks:
+      - "Read out ToF sensors on an ESP32"
+      - "Sensor ring in the base, data to the browser"
+      - "Visitors pull the tide"
+  - period: "18 – 31 Jan"
+    goal: "Sphere of 1 metre"
+    status: todo
+    tasks:
+      - "Sphere, base and projector"
+      - "Calibration and tests in a dark room"
+  - period: "1 – 7 Feb"
+    goal: "Polish and documentation"
+    status: todo
+    tasks:
+      - "Sound, final details"
+      - "Final video and documentation"

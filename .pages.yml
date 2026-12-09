@@ -1,0 +1,35 @@
+# Pages CMS (https://pagescms.org): edit the blog and the planning without code
+media:
+  input: docs/assets
+  output: /assets
+content:
+  - name: posts
+    label: Blog
+    type: collection
+    path: docs/_posts
+    filename: "{year}-{month}-{day}-{primary}.md"
+    view:
+      fields: [title, date]
+    fields:
+      - { name: layout, label: Layout, type: string, hidden: true, default: post }
+      - { name: title, label: Title, type: string, required: true }
+      - { name: date, label: Date, type: date, required: true }
+      - { name: body, label: Text, type: rich-text }
+  - name: planning
+    label: Planning
+    type: file
+    path: docs/_data/planning.yml
+    fields:
+      - name: weeks
+        label: Weeks
+        type: object
+        list: true
+        fields:
+          - { name: period, label: Period, type: string }
+          - { name: goal, label: Goal, type: string }
+          - name: status
+            label: Status
+            type: select
+            options:
+              values: [todo, doing, done]
+          - { name: tasks, label: Tasks, type: string, list: true }

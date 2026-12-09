@@ -1,4 +1,6 @@
 ---
+layout: post
+date: 2026-12-01
 title: "From briefing to Drift v1"
 ---
 *Recap of the first weeks.*
