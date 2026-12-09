@@ -33,3 +33,10 @@ content:
             options:
               values: [todo, doing, done]
           - { name: tasks, label: Tasks, type: string, list: true }
+  - name: sources
+    label: Sources
+    type: file
+    path: docs/sources.md
+    fields:
+      - { name: title, label: Title, type: string }
+      - { name: body, label: Text, type: rich-text }
