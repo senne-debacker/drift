@@ -1,0 +1,58 @@
+# Drift – Process dossier
+Running log of decisions, research and experiments. Short entries; the blog has the long versions.
+
+## Oct–Nov 2026 · Briefing and brainstorm
+- Briefing: explore technology beyond the curriculum, documented process (blog, GitHub, Projects).
+- Brainstorm: Alps/snowfall, Matterhorn, Zadar sea organ, Kortrijk station lights, AR sandbox. Kept coming back to the sea.
+
+## Early Dec · Drift v1 (North Sea)
+- Concept: live North Sea data (tide, currents, wind) as an abstract artwork; visitors release a rubber duck and follow its drift.
+- Built: accurate North Sea SVG (Natural Earth), a layered animated map (tide, currents, wind isobars, duck trails), pitch visuals in Figma.
+- Name from the 1992 Friendly Floatees.
+
+## 5–7 Dec · Rethink: passion first
+- Felt like a nice idea, not a passion. My favourite school project was **Wake** (WebGPU ocean planet).
+- Options: Wake + physical controls / live data / projection on a sphere / phone multiplayer.
+- Question: personal game or public installation? A full game on a sphere plays worse than on a screen → chose a **public installation**.
+
+## 8 Dec · Concept: you are the moon
+- Insight: what moves the sea most is the moon. Visitors become moons; the oceans bulge towards them, with a second bulge on the far side (real tidal physics).
+- Theme: *the unexpectedly large impact of the moon*. Name stays Drift (the moon drifts away ~3.8 cm/year because of tides).
+- Pitch deck, 3D concept model and render of the installation.
+
+## 9 Dec · Pitch
+- Feedback: concept is clear; **missing visuals of what's on the sphere**.
+- Own self-evaluation: visuals first, material list and planning now, the build (projector, lens, sphere) is the biggest challenge. Wishes: a sphere that physically deforms, sound design.
+- Website (home, planning, blog, sources) + Pages CMS.
+
+## 15 Dec · The sphere (120–150 cm)
+- Principle: one projector with a 180° fisheye at the bottom covers the whole sphere (seen from a point on a sphere, the sphere fills exactly half the sky).
+- Options: inflatable projection sphere (ShowTex, Belgian) · two acrylic hemispheres · PE light ball.
+- Lens: Navitar HemiStar (pro, expensive) or Navitar 3.5X fisheye conversion lens (for ordinary projectors).
+- Concerns: brightness (est. ≥ 5000 lm for 1.5 m), focus over the varying distance (laser projector helps), resolution.
+- Plan: 50 cm test sphere first; ask ShowTex / AV rental / school.
+- Sponsoring: realistic in kind (loan, discount), not cash. Candidates: ShowTex, AV rental, VLIZ, MAS / Port of Antwerp-Bruges, school.
+- Rejected for now: a fan inside a balloon to bulge towards people (pressure equalises; would need a rotating rod in stretch fabric). Kept as "v2".
+
+## 17 Dec · How does the sphere know where you are?
+| Method | Where? | Dark room | Verdict |
+|---|---|---|---|
+| Wi-Fi RSSI (Mac) | only *that* something moved | yes | no |
+| Wi-Fi CSI (6–8 ESP32-S3) | blob, 0.5–1.5 m | yes | too vague, too hard |
+| Camera + pose | good | no (needs IR) | maybe |
+| ToF ring | direction + distance | yes | ok |
+| **LD2450 mmWave radar** | dot per person, 15–50 cm, up to 3 per module | yes, works through plastic | **choice** |
+- Plan: 3 radars hidden in the base, one ESP32, positions to the browser. Test with one module first.
+- Side note: room 3D scan → LiDAR (iPhone Pro: Scaniverse/Polycam) for a realistic render of the exhibition space.
+- My Wi-Fi Ripples experiment (Mac RSSI → visuals over server-sent events) has the same architecture Drift needs: sensor → small server → browser.
+
+## 19 Dec · Visual studies #1
+- Three styles on a rotating Earth: **Facets** (Wake low-poly), **Ink** (moving tidal contour rings), **Glow** (bioluminescent plankton).
+- Real tidal formula (exaggerated), simulated storms (RNG), pointer = visitor, auto visitors, moon takes over when idle.
+- Choice so far: **Glow** shows the interaction best. Feedback: too static when nobody interacts → added drifting plankton (domain warp), rolling swells of light, a livelier moon.
+- Prototype: `prototypes/visual-studies/`.
+
+## Open questions
+- Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
+- What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
+- Budget and material list.

@@ -1,0 +1,244 @@
+<title>Drift Visual Studies</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root { --bg:#050606; --fg:#e9e4d6; --muted:#7d7a72; --gold:#d8c39a; --line:#24241f; color-scheme: dark; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:var(--fg); font:13px/1.4 "Syne", system-ui, sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #c.pulling { cursor:grabbing; }
+  .bar { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+         padding-block:16px calc(16px + env(safe-area-inset-bottom,0px));
+         padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px));
+         transition:opacity .8s; pointer-events:none; }
+  .bar > * { pointer-events:auto; }
+  body.idle .bar { opacity:0; }
+  button { font:inherit; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); background:transparent;
+           border:1px solid var(--line); padding:9px 12px; cursor:pointer; }
+  button:hover { color:var(--fg); }
+  button.on { color:var(--gold); border-color:var(--gold); }
+  .note { margin-left:auto; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@500&display=swap">
+<canvas id="c"></canvas>
+<div class="bar">
+  <button data-s="0">Facets</button>
+  <button data-s="1">Ink</button>
+  <button data-s="2" class="on">Glow</button>
+  <button id="crowd">Visitors: auto</button>
+  <span class="note">Press and hold to pull · weather simulated (RNG)</span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.0/dist/d3-geo.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="land.js"></script>
+<script>
+(() => {
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+camera.position.set(0, 0.35, 4.6); camera.lookAt(0, 0, 0);
+
+// ---- land mask (equirectangular, blurred a little for soft coasts) ----
+const W = 2048, H = 1024, lc = document.createElement('canvas'); lc.width = W; lc.height = H;
+const g = lc.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+const proj = d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, H / 2]);
+g.beginPath(); d3.geoPath(proj, g)(topojson.feature(LAND, LAND.objects.land)); g.fillStyle = '#fff'; g.fill();
+const soft = document.createElement('canvas'); soft.width = W; soft.height = H;
+const sg = soft.getContext('2d'); sg.filter = 'blur(3px)'; sg.drawImage(lc, 0, 0);
+const landTex = new THREE.CanvasTexture(soft); landTex.wrapS = THREE.RepeatWrapping;
+
+// ---- geometry: icosphere, non-indexed, with each triangle's centre for the faceted look ----
+const geo = new THREE.IcosahedronGeometry(1, 30);
+const pos = geo.attributes.position, n = pos.count, fc = new Float32Array(n * 3);
+for (let i = 0; i < n; i += 3) {
+  let x = 0, y = 0, z = 0;
+  for (let k = 0; k < 3; k++) { x += pos.getX(i + k); y += pos.getY(i + k); z += pos.getZ(i + k); }
+  const l = Math.hypot(x, y, z);
+  for (let k = 0; k < 3; k++) { fc[(i + k) * 3] = x / l; fc[(i + k) * 3 + 1] = y / l; fc[(i + k) * 3 + 2] = z / l; }
+}
+geo.setAttribute('faceDir', new THREE.BufferAttribute(fc, 3));
+
+const MAXP = 6;
+const pulls = Array.from({ length:MAXP }, () => new THREE.Vector4());
+const storms = Array.from({ length:6 }, () => new THREE.Vector4());
+const U = {
+  uLand:{ value:landTex }, uTime:{ value:0 }, uStyle:{ value:2 }, uSun:{ value:new THREE.Vector3(1, 0.2, 0.4).normalize() },
+  uPulls:{ value:pulls }, uStorms:{ value:storms }, uRot:{ value:new THREE.Matrix3() }
+};
+const COMMON = `
+  uniform sampler2D uLand; uniform float uTime; uniform int uStyle; uniform vec3 uSun;
+  uniform vec4 uPulls[${MAXP}]; uniform vec4 uStorms[6];
+  const float PI = 3.14159265;
+  vec2 llUv(vec3 d){ return vec2(0.5 + atan(-d.z, d.x) / (2.0*PI), 0.5 - asin(clamp(d.y,-1.0,1.0)) / PI); }
+  float land(vec3 d){ return texture2D(uLand, llUv(d)).r; }
+  float tide(vec3 d){ float h=0.0; for(int i=0;i<${MAXP};i++){ float c=dot(d,uPulls[i].xyz); h+=uPulls[i].w*(1.5*c*c-0.5);} return h; }
+  float storm(vec3 d){ float s=0.0; for(int i=0;i<6;i++){ float c=dot(d,uStorms[i].xyz); s+=uStorms[i].w*smoothstep(0.965,1.0,c);} return clamp(s,0.0,1.0); }
+  float hash(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+  float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
+    return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+               mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+  float fbm(vec3 p){ float s=0.0,a=0.5; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=0.5;} return s; }
+`;
+const mat = new THREE.ShaderMaterial({
+  uniforms:U, extensions:{ derivatives:true },
+  vertexShader: COMMON + `
+    attribute vec3 faceDir;
+    varying vec3 vDir; varying vec3 vFace; varying vec3 vWorld; varying vec3 vN; varying vec3 vFaceW;
+    void main(){
+      vec3 d = normalize(position); vDir = d; vFace = faceDir; vFaceW = mat3(modelMatrix) * faceDir;
+      vec3 wd = normalize(mat3(modelMatrix) * d);
+      float sea = 1.0 - smoothstep(0.3, 0.6, land(d));
+      float h = 0.0;
+      if (uStyle == 0) h = sea * (0.03 * tide(wd) + (0.012 + 0.03*storm(d)) * (noise(d*38.0 + uTime*0.6) - 0.5));
+      else if (uStyle == 1) h = sea * 0.03 * tide(wd);
+      else h = sea * 0.02 * tide(wd);
+      vec4 wp = modelMatrix * vec4(d * (1.0 + h), 1.0);
+      vWorld = wp.xyz; vN = wd;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: COMMON + `
+    varying vec3 vDir; varying vec3 vFace; varying vec3 vWorld; varying vec3 vN; varying vec3 vFaceW;
+    void main(){
+      vec3 V = normalize(cameraPosition - vWorld);
+      vec3 wN = normalize(vN);
+      float rim = pow(1.0 - max(dot(wN, V), 0.0), 3.0);
+      float day = smoothstep(-0.15, 0.25, dot(wN, uSun));
+      vec3 col;
+      if (uStyle == 0) {
+        // FACETS: one colour per triangle, Wake / Dredge dusk palette
+        vec3 d = normalize(vFace);
+        vec3 wd = normalize(vFaceW);
+        float L = land(d), t = tide(wd), s = storm(d);
+        vec3 fn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+        float lam = max(dot(fn, uSun), 0.0);
+        vec3 deep = vec3(0.03,0.09,0.12), mid = vec3(0.07,0.26,0.30), crest = vec3(0.45,0.78,0.76);
+        float jit = 0.82 + 0.36*hash(d*137.0);
+        vec3 sea = mix(deep, mid, pow(lam, 1.5)) * jit;
+        sea = mix(sea, crest, smoothstep(0.15, 1.1, t) * 0.75);
+        sea = mix(sea, sea*0.45, smoothstep(0.0, -0.7, t));
+        sea = mix(sea, vec3(0.05,0.07,0.09), s*0.7);
+        float foam = step(0.78 - 0.18*s, noise(d*45.0 + uTime*0.35)) * (0.8*s + smoothstep(0.7, 1.3, t)*0.5);
+        sea = mix(sea, vec3(0.92,0.9,0.84), clamp(foam,0.0,1.0)*0.85);
+        vec3 ground = mix(vec3(0.05,0.05,0.045), vec3(0.16,0.13,0.10), lam) * (0.7 + 0.3*hash(d*91.0));
+        col = mix(sea, ground, step(0.5, L));
+        float coast = smoothstep(0.25,0.45,L) * (1.0 - smoothstep(0.45,0.6,L));
+        col += vec3(0.9,0.78,0.55) * coast * (0.25 + 0.75*smoothstep(0.2, 1.0, t));
+        col *= 0.25 + 0.75*day;
+        col += vec3(1.0,0.62,0.3) * rim * 0.35 * day + vec3(0.2,0.45,0.5) * rim * 0.25;
+      } else if (uStyle == 1) {
+        // INK: crème lines on black. Tide = moving contour rings, weather = flowing streamlines
+        vec3 d = vDir; vec3 wd = wN;
+        float L = land(d), t = tide(wd), s = storm(d);
+        float ring = abs(fract(t * 6.0 - uTime * 0.15) - 0.5);
+        float lineT = 1.0 - smoothstep(0.0, fwidth(t*6.0)*1.2, ring);
+        float flow = fbm(d*3.0 + vec3(uTime*0.03, 0.0, uTime*0.02));
+        float k = 14.0 + 26.0*s;
+        float fr = abs(fract(flow * k) - 0.5);
+        float lineF = 1.0 - smoothstep(0.0, fwidth(flow*k)*1.3, fr);
+        float coast = 1.0 - smoothstep(0.0, fwidth(L)*1.5 + 0.002, abs(L - 0.5));
+        float sea = 1.0 - step(0.5, L);
+        vec3 ink = vec3(0.93,0.89,0.80);
+        col = vec3(0.012);
+        col += ink * lineF * sea * (0.10 + 0.35*s) * (0.4 + 0.6*day);
+        col += vec3(0.85,0.75,0.55) * lineT * sea * clamp(0.25 + abs(t)*0.9, 0.0, 1.0);
+        col += ink * coast * 0.8;
+        col += ink * rim * 0.12;
+      } else {
+        // GLOW: bioluminescent plankton, brightest where the water is pulled up and where it storms
+        vec3 d = vDir; vec3 wd = wN;
+        float L = land(d), t = tide(wd), s = storm(d);
+        // plankton drifts with slow swirling currents (domain warp that moves over time)
+        vec3 q = d * 2.2;
+        vec3 warp = vec3(fbm(q + vec3(0.0, uTime*0.04, 0.0)), fbm(q + vec3(5.2, 1.3, uTime*0.035)), fbm(q + vec3(uTime*0.03, 9.1, 2.7))) - 0.5;
+        vec3 p = (d + warp * 0.12) * 95.0 + vec3(uTime*0.6, uTime*0.25, -uTime*0.4);
+        vec3 cell = floor(p);
+        float r = hash(cell);
+        vec3 c = fract(p) - 0.5 - (vec3(hash(cell+1.3), hash(cell+2.7), hash(cell+4.1)) - 0.5) * 0.6;
+        float dot1 = smoothstep(0.45, 0.0, length(c));
+        float tw = 0.5 + 0.5*sin(uTime*(1.0+3.0*r) + r*40.0);
+        // long swells of light rolling across the ocean
+        float swell = 0.5 + 0.5*sin(dot(d, normalize(vec3(0.6,0.2,0.75))) * 18.0 - uTime*0.9 + fbm(d*3.0)*6.0);
+        float swell2 = 0.5 + 0.5*sin(dot(d, normalize(vec3(-0.5,0.4,0.3))) * 11.0 - uTime*0.6);
+        float energy = 0.3 + 0.55*swell*swell2 + 1.5*smoothstep(0.0, 1.2, t) + 1.6*s*(0.5+0.5*sin(uTime*3.0 + r*20.0));
+        float sea = 1.0 - smoothstep(0.4, 0.55, L);
+        vec3 glow = mix(vec3(0.1,0.55,0.75), vec3(0.55,1.0,0.9), smoothstep(0.4,1.0,t));
+        col = vec3(0.004, 0.01, 0.015);
+        col += glow * 2.6 * dot1 * step(0.6 - 0.45*clamp(energy,0.0,1.0), r) * (0.35+0.65*tw) * energy * sea;
+        col += glow * (0.03 + 0.16 * smoothstep(0.1, 1.2, t)) * sea;
+        float coast = smoothstep(0.3,0.5,L) * (1.0 - smoothstep(0.5,0.7,L));
+        col += vec3(0.2,0.5,0.55) * coast * (0.08 + 0.5*smoothstep(0.3,1.2,t));
+        col += vec3(0.1,0.35,0.45) * rim * 0.18;
+      }
+      gl_FragColor = vec4(col, 1.0);
+    }`
+});
+const globe = new THREE.Mesh(geo, mat); globe.rotation.x = 0.35; scene.add(globe);
+
+// soft halo behind the globe
+const hc = document.createElement('canvas'); hc.width = hc.height = 256;
+const hg = hc.getContext('2d'); const gr = hg.createRadialGradient(128,128,60,128,128,128);
+gr.addColorStop(0,'rgba(120,180,190,0.22)'); gr.addColorStop(1,'rgba(0,0,0,0)'); hg.fillStyle = gr; hg.fillRect(0,0,256,256);
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(hc), depthWrite:false, transparent:true, blending:THREE.AdditiveBlending }));
+halo.scale.set(3.4, 3.4, 1); halo.position.z = -0.5; scene.add(halo);
+
+// ---- simulated weather: a few storms that wander (stand-in for live data) ----
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const stormState = storms.map(() => ({ lat:(rnd()-0.5)*1.6, lon:rnd()*6.28, vlon:(rnd()-0.3)*0.05, life:rnd()*40, max:25 + rnd()*40 }));
+
+// ---- visitors (moons): you with the pointer, plus RNG wanderers ----
+const you = { az:0, el:0, s:0, target:0 };
+const wanderers = [0,1].map(i => ({ az:i*Math.PI + 0.5, el:0.1, v:(i?-1:1)*0.12, s:0, phase:rnd()*10 }));
+let autoCrowd = true;
+const crowdBtn = document.getElementById('crowd');
+crowdBtn.onclick = () => { autoCrowd = !autoCrowd; crowdBtn.textContent = autoCrowd ? 'Visitors: auto' : 'Visitors: off'; };
+document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+  U.uStyle.value = +b.dataset.s; document.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b));
+});
+function aim(e){ const r = canvas.getBoundingClientRect(); you.az = ((e.clientX - r.left) / r.width - 0.5) * Math.PI * 1.2; you.el = -((e.clientY - r.top) / r.height - 0.5) * 1.4; }
+canvas.addEventListener('pointerdown', e => { aim(e); you.target = 1; canvas.classList.add('pulling'); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { aim(e); wake(); });
+const release = () => { you.target = 0; canvas.classList.remove('pulling'); };
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+let idleT; function wake(){ document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3500); }
+wake();
+
+function toWorld(az, el, out){ return out.set(Math.sin(az)*Math.cos(el), Math.sin(el), Math.cos(az)*Math.cos(el)); }
+function resize(){ renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 0.8 ? 46 : 30; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+const v = new THREE.Vector3(); let last = performance.now(), time = 0;
+function frame(dt){
+  time += dt; U.uTime.value = time;
+  globe.rotation.y += dt * 0.035;
+  U.uSun.value.set(Math.cos(time*0.02 + 1.0), 0.25, Math.sin(time*0.02 + 1.0)).normalize();
+  // storms drift and pulse
+  stormState.forEach((st, i) => {
+    st.life += dt; st.lon += st.vlon * dt;
+    if (st.life > st.max) { st.life = 0; st.lat = (rnd()-0.5)*1.6; st.lon = rnd()*6.28; st.max = 25 + rnd()*40; }
+    const a = Math.sin(Math.PI * st.life / st.max);
+    storms[i].set(Math.cos(st.lat)*Math.cos(st.lon), Math.sin(st.lat), -Math.cos(st.lat)*Math.sin(st.lon), a);
+  });
+  // you
+  you.s += (you.target * 1.2 - you.s) * Math.min(1, dt * (you.target ? 1.2 : 0.8));
+  toWorld(you.az, you.el, v); pulls[0].set(v.x, v.y, v.z, you.s);
+  // wanderers
+  wanderers.forEach((w, i) => {
+    w.az += w.v * dt; w.phase += dt * 0.25;
+    const want = autoCrowd ? Math.max(0, Math.sin(w.phase)) * 0.9 : 0;
+    w.s += (want - w.s) * Math.min(1, dt * 0.7);
+    toWorld(w.az, w.el + 0.2*Math.sin(w.phase*0.7), v); pulls[1 + i].set(v.x, v.y, v.z, w.s);
+  });
+  // the real moon (approximation) takes over when nobody pulls
+  const busy = Math.min(1, you.s + wanderers.reduce((a, w) => a + w.s, 0));
+  toWorld(time * 0.12, 0.3 + 0.2*Math.sin(time*0.05), v); pulls[MAXP - 1].set(v.x, v.y, v.z, 0.95 * (1 - busy) + 0.15);
+  pulls[MAXP - 2].set(U.uSun.value.x, U.uSun.value.y, U.uSun.value.z, 0.2);
+  renderer.render(scene, camera);
+}
+window.__drift = { frame, U };
+if (!/still/.test(location.search)) renderer.setAnimationLoop(now => { const dt = Math.min((now - last) / 1000, 0.1); last = now; frame(dt); });
+})();
+</script>
