@@ -1,0 +1,195 @@
+<title>Drift LED Globe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root { --bg:#030404; --fg:#e9e4d6; --muted:#76736b; --gold:#d8c39a; --line:#22231f; color-scheme: dark; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:var(--fg); font:13px/1.4 "Syne", system-ui, sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; }
+  .bar { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+         padding-block:16px calc(16px + env(safe-area-inset-bottom,0px));
+         padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px));
+         transition:opacity 1s; pointer-events:none; }
+  .bar > * { pointer-events:auto; }
+  body.idle .bar { opacity:0; }
+  button { font:inherit; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); background:transparent;
+           border:1px solid var(--line); padding:9px 12px; cursor:pointer; }
+  button:hover { color:var(--fg); }
+  button.on { color:var(--gold); border-color:var(--gold); }
+  .sep { width:12px; }
+  .note { margin-left:auto; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); text-align:right; }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@500&display=swap">
+<canvas id="c"></canvas>
+<div class="bar">
+  <button data-n="0">1.500 LEDs</button>
+  <button data-n="1" class="on">3.000 LEDs</button>
+  <button data-n="2">6.000 LEDs</button>
+  <span class="sep"></span>
+  <button id="diff" class="on">Diffuser</button>
+  <button id="crowd" class="on">Visitors: auto</button>
+  <span class="note" id="note"></span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.0/dist/d3-geo.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="land.js"></script>
+<script>
+(() => {
+const STILL = /still/.test(location.search);
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
+
+// land mask
+const W = 1024, H = 512, lc = document.createElement('canvas'); lc.width = W; lc.height = H;
+const g = lc.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+const proj = d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, H / 2]);
+g.beginPath(); d3.geoPath(proj, g)(topojson.feature(LAND, LAND.objects.land)); g.fillStyle = '#fff'; g.fill();
+const landTex = new THREE.CanvasTexture(lc);
+
+const MAXP = 5;
+const pulls = Array.from({ length:MAXP }, () => new THREE.Vector4());
+const storms = Array.from({ length:5 }, () => new THREE.Vector4());
+const U = { uLand:{ value:landTex }, uTime:{ value:0 }, uPulls:{ value:pulls }, uStorms:{ value:storms },
+            uDiff:{ value:1 }, uSize:{ value:1 }, uPix:{ value:1 } };
+
+// the sphere shell: milky diffuser (or dark frame when bare)
+const shellU = { uDiff:U.uDiff };
+const shell = new THREE.Mesh(new THREE.SphereGeometry(1.0, 96, 64), new THREE.ShaderMaterial({
+  uniforms:shellU, transparent:true, depthWrite:false,
+  vertexShader:`varying vec3 vN; varying vec3 vW; void main(){ vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+  fragmentShader:`uniform float uDiff; varying vec3 vN; varying vec3 vW;
+    void main(){ vec3 V = normalize(cameraPosition - vW); float rim = pow(1.0 - max(dot(vN, V), 0.0), 2.0);
+      vec3 c = mix(vec3(0.012,0.014,0.015), vec3(0.03,0.035,0.038) + vec3(0.05,0.07,0.075)*rim, uDiff);
+      gl_FragColor = vec4(c, 1.0); }`
+}));
+scene.add(shell);
+// strips (visible when the diffuser is off)
+let stripLines = null;
+
+// LEDs
+let points = null;
+const LAYOUTS = [[32, 48], [48, 64], [64, 96]]; // strips x LEDs per strip
+const ledMat = new THREE.ShaderMaterial({
+  uniforms:U, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  vertexShader:`
+    uniform sampler2D uLand; uniform float uTime; uniform vec4 uPulls[${MAXP}]; uniform vec4 uStorms[5];
+    uniform float uDiff; uniform float uSize; uniform float uPix;
+    attribute float seed;
+    varying vec3 vCol; varying float vSharp;
+    const float PI = 3.14159265;
+    float tide(vec3 d){ float h=0.0; for(int i=0;i<${MAXP};i++){ float c=dot(d,uPulls[i].xyz); h+=uPulls[i].w*(1.5*c*c-0.5);} return h; }
+    float storm(vec3 d){ float s=0.0; for(int i=0;i<5;i++){ float c=dot(d,uStorms[i].xyz); s+=uStorms[i].w*smoothstep(0.94,1.0,c);} return clamp(s,0.0,1.0); }
+    void main(){
+      vec3 d = normalize(position);
+      vec2 uv = vec2(0.5 + atan(-d.z, d.x)/(2.0*PI), 0.5 - asin(clamp(d.y,-1.0,1.0))/PI);
+      float L = texture2D(uLand, uv).r;
+      float t = tide(d), s = storm(d);
+      float tw = 0.5 + 0.5*sin(uTime*(0.8 + 2.5*seed) + seed*60.0);
+      float swell = 0.5 + 0.5*sin(dot(d, normalize(vec3(0.6,0.2,0.75)))*14.0 - uTime*0.8);
+      float swell2 = 0.5 + 0.5*sin(dot(d, normalize(vec3(-0.5,0.4,0.3)))*9.0 - uTime*0.55);
+      float flick = s * (0.5 + 0.5*sin(uTime*7.0 + seed*40.0));
+      float energy = 0.08 + 0.45*swell*swell2*tw + 1.2*smoothstep(0.0,1.2,t) + 1.3*flick;
+      vec3 glow = mix(vec3(0.05,0.45,0.65), vec3(0.6,1.0,0.92), smoothstep(0.3,1.1,t));
+      glow = mix(glow, vec3(0.55,0.5,1.0), s*0.4);
+      float sea = 1.0 - step(0.5, L);
+      // land: LEDs almost off, a few warm "city" LEDs
+      vec3 landCol = vec3(1.0,0.65,0.35) * step(0.93, seed) * 0.25 * (0.6 + 0.4*sin(uTime*1.3 + seed*20.0));
+      vCol = mix(landCol, glow * energy * 1.6, sea);
+      vSharp = 1.0 - uDiff;
+      vec4 mv = modelViewMatrix * vec4(d * 1.0, 1.0);
+      gl_Position = projectionMatrix * mv;
+      vec3 nv = normalize(normalMatrix * d);
+      float facing = dot(nv, normalize(-mv.xyz));
+      vCol *= smoothstep(-0.05, 0.25, facing);
+      gl_PointSize = facing < -0.05 ? 0.0 : uSize * uPix * mix(12.0, 160.0, uDiff) / -mv.z;
+    }`,
+  fragmentShader:`
+    varying vec3 vCol; varying float vSharp;
+    void main(){
+      vec2 p = gl_PointCoord - 0.5; float r = length(p) * 2.0;
+      float soft = exp(-r*r*4.0);
+      float hard = smoothstep(1.0, 0.55, r) + 0.6*exp(-r*r*10.0);
+      float a = mix(soft * 0.42, hard, vSharp);
+      if (a < 0.003) discard;
+      gl_FragColor = vec4(vCol * a, 1.0);
+    }`
+});
+function build(n) {
+  if (points) { scene.remove(points); points.geometry.dispose(); }
+  if (stripLines) { scene.remove(stripLines); stripLines.geometry.dispose(); }
+  const [S, M] = LAYOUTS[n];
+  const pos = [], seeds = [], lp = [];
+  let s0 = 3; const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < S; i++) {
+    const lon = i / S * Math.PI * 2;
+    for (let j = 0; j < M; j++) {
+      const lat = -80 * Math.PI / 180 + (j + 0.5) / M * 160 * Math.PI / 180;
+      pos.push(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)); seeds.push(rnd());
+    }
+    for (let j = 0; j < 40; j++) { // strip as a line, slightly inside the shell
+      const a = -80 + j / 40 * 160, b = -80 + (j + 1) / 40 * 160;
+      for (const l of [a, b]) { const la = l * Math.PI / 180; lp.push(Math.cos(la)*Math.cos(lon)*0.996, Math.sin(la)*0.996, -Math.cos(la)*Math.sin(lon)*0.996); }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('seed', new THREE.Float32BufferAttribute(seeds, 1));
+  points = new THREE.Points(geo, ledMat); scene.add(points);
+  const sgeo = new THREE.BufferGeometry(); sgeo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+  stripLines = new THREE.LineSegments(sgeo, new THREE.LineBasicMaterial({ color:0x26282a })); stripLines.visible = U.uDiff.value < 0.5; scene.add(stripLines);
+  U.uSize.value = Math.sqrt(3072 / (S * M));
+  // real-world numbers for a 1.5 m sphere
+  const D = 1.5, between = Math.PI * D / S * 100, along = Math.PI * D * (160 / 360) / M * 100;
+  document.getElementById('note').textContent = `${S} strips × ${M} LEDs = ${(S*M).toLocaleString('nl-BE')} LEDs · on a 1.5 m sphere: ${between.toFixed(0)} cm between strips at the equator, ${along.toFixed(1)} cm between LEDs`;
+}
+build(1);
+document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { build(+b.dataset.n); document.querySelectorAll('[data-n]').forEach(x => x.classList.toggle('on', x === b)); });
+const diffBtn = document.getElementById('diff');
+diffBtn.onclick = () => { U.uDiff.value = U.uDiff.value > 0.5 ? 0 : 1; diffBtn.classList.toggle('on', U.uDiff.value > 0.5); stripLines.visible = U.uDiff.value < 0.5; };
+
+// storms (simulated) and visitors
+let s1 = 9; const rnd = () => (s1 = (s1 * 16807) % 2147483647) / 2147483647;
+const st = storms.map(() => ({ lat:(rnd()-0.5)*1.4, lon:rnd()*6.28, v:(rnd()-0.5)*0.06, life:rnd()*30, max:20 + rnd()*30 }));
+const you = { dir:new THREE.Vector3(0,0,1), s:0, target:0 };
+const wand = [0, 1].map(i => ({ az:i*Math.PI + 0.4, v:(i ? -1 : 1) * 0.11, s:0, ph:i * 2.4 }));
+let crowd = true;
+const cb = document.getElementById('crowd');
+cb.onclick = () => { crowd = !crowd; cb.classList.toggle('on', crowd); cb.textContent = crowd ? 'Visitors: auto' : 'Visitors: off'; };
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), sph = new THREE.Sphere(new THREE.Vector3(), 1), hit = new THREE.Vector3();
+function aim(e){ const r = canvas.getBoundingClientRect(); ptr.set((e.clientX - r.left)/r.width*2-1, -(e.clientY - r.top)/r.height*2+1);
+  ray.setFromCamera(ptr, camera); if (ray.ray.intersectSphere(sph, hit)) you.dir.copy(hit).normalize(); else { ray.ray.closestPointToPoint(new THREE.Vector3(), hit); you.dir.copy(hit).normalize(); } }
+canvas.addEventListener('pointerdown', e => { aim(e); you.target = 1; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (you.target) aim(e); wake(); });
+const rel = () => { you.target = 0; }; canvas.addEventListener('pointerup', rel); canvas.addEventListener('pointercancel', rel);
+let idleT; function wake(){ document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 4000); }
+wake();
+
+function resize(){ renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth/innerHeight;
+  camera.fov = camera.aspect < 0.8 ? 46 : 32; camera.updateProjectionMatrix(); U.uPix.value = renderer.getPixelRatio() * innerHeight / 720; }
+addEventListener('resize', resize); resize();
+
+let time = 0;
+function frame(dt){
+  time += dt; U.uTime.value = time;
+  const ca = time * 0.04 + 0.6;
+  camera.position.set(Math.sin(ca)*4.3, 0.8, Math.cos(ca)*4.3); camera.lookAt(0, 0, 0);
+  st.forEach((s, i) => { s.life += dt; s.lon += s.v * dt; if (s.life > s.max) { s.life = 0; s.lat = (rnd()-0.5)*1.4; s.lon = rnd()*6.28; s.max = 20 + rnd()*30; }
+    storms[i].set(Math.cos(s.lat)*Math.cos(s.lon), Math.sin(s.lat), -Math.cos(s.lat)*Math.sin(s.lon), Math.sin(Math.PI*s.life/s.max)); });
+  you.s += (you.target * 1.25 - you.s) * Math.min(1, dt * (you.target ? 1.1 : 0.7));
+  pulls[0].set(you.dir.x, you.dir.y, you.dir.z, you.s);
+  wand.forEach((w, i) => { w.az += w.v * dt; w.ph += dt * 0.2; const want = crowd ? Math.max(0, Math.sin(w.ph)) * 0.95 : 0;
+    w.s += (want - w.s) * Math.min(1, dt * 0.6); pulls[1+i].set(Math.sin(w.az)*0.95, 0.3, Math.cos(w.az)*0.95, w.s); });
+  const busy = Math.min(1, pulls[0].w + pulls[1].w + pulls[2].w);
+  const mA = time * 0.1 + 1.0; pulls[3].set(Math.sin(mA)*0.95, 0.3, Math.cos(mA)*0.95, 0.9 * (1 - busy) + 0.12);
+  pulls[4].set(Math.cos(time*0.01), 0.3, Math.sin(time*0.01), 0.15);
+  renderer.render(scene, camera);
+}
+window.__drift = { frame, U, you, build };
+let last = performance.now();
+if (!STILL) renderer.setAnimationLoop(now => { const dt = Math.min((now - last)/1000, 0.05); last = now; frame(dt); });
+})();
+</script>
