@@ -58,6 +58,13 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Lessons: pulling the water *towards* the visitor piled the particles up into a white blob; letting it *circulate* around the visitor reads better. The visitor's own moon is hidden (you are the moon), the others are visible.
 - Prototype: `prototypes/glow/`.
 
+- Verdict (own): **Glow v1 (plankton dots) looks better than v2 (streaks)**. Keep v1 as the visual base; keep the good ideas of v2 (cyclones, bloom, city lights, visible moons) as input.
+
+## 19 Dec · Idea: flexible RGB LED panels instead of projection?
+- Seen online: flexible RGB LED matrix panels. Could they replace projector + fisheye?
+- Options compared: projection (current plan) · flexible LED panels covering the sphere · a DIY "LED globe" of addressable LED strips along meridians behind a diffuser.
+- Note: the dot style of Glow v1 fits LEDs naturally (each LED = a plankton).
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
