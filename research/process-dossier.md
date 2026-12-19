@@ -52,6 +52,12 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Choice so far: **Glow** shows the interaction best. Feedback: too static when nobody interacts → added drifting plankton (domain warp), rolling swells of light, a livelier moon.
 - Prototype: `prototypes/visual-studies/`.
 
+## 19 Dec · Glow v2: making it impressive
+- Feedback on Glow v1: good base, but too basic.
+- New version: 70,000 particles as glowing streaks that flow with currents (like earth.nullschool, but as light), bloom post-processing, an atmosphere halo, city lights on the night side, storms as spiralling cyclones, wandering visitors shown as small moons.
+- Lessons: pulling the water *towards* the visitor piled the particles up into a white blob; letting it *circulate* around the visitor reads better. The visitor's own moon is hidden (you are the moon), the others are visible.
+- Prototype: `prototypes/glow/`.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).

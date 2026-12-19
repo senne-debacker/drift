@@ -1,0 +1,267 @@
+<title>Drift Glow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root { --bg:#020304; --fg:#e9e4d6; --muted:#6f6d66; --gold:#d8c39a; --line:#1f201d; color-scheme: dark; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:var(--fg); font:13px/1.4 "Syne", system-ui, sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; }
+  .bar { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+         padding-block:16px calc(16px + env(safe-area-inset-bottom,0px));
+         padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px));
+         transition:opacity 1s; pointer-events:none; }
+  .bar > * { pointer-events:auto; }
+  body.idle .bar { opacity:0; }
+  button { font:inherit; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); background:transparent;
+           border:1px solid var(--line); padding:9px 12px; cursor:pointer; }
+  button:hover { color:var(--fg); }
+  button.on { color:var(--gold); border-color:var(--gold); }
+  .note { margin-left:auto; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@500&display=swap">
+<canvas id="c"></canvas>
+<div class="bar">
+  <button id="crowd" class="on">Visitors: auto</button>
+  <button id="storms" class="on">Storms</button>
+  <span class="note">Press and hold on the Earth to pull · weather simulated (RNG)</span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.0/dist/d3-geo.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="land.js"></script>
+<script>
+(() => {
+const STILL = /still/.test(location.search);
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
+const R = 1;
+
+// ---------- land ----------
+const W = 2048, H = 1024, lc = document.createElement('canvas'); lc.width = W; lc.height = H;
+const g = lc.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+const proj = d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, H / 2]);
+g.beginPath(); d3.geoPath(proj, g)(topojson.feature(LAND, LAND.objects.land)); g.fillStyle = '#fff'; g.fill();
+const landPix = g.getImageData(0, 0, W, H).data;
+const soft = document.createElement('canvas'); soft.width = W; soft.height = H;
+const sg = soft.getContext('2d'); sg.filter = 'blur(2px)'; sg.drawImage(lc, 0, 0);
+const landTex = new THREE.CanvasTexture(soft);
+function isLand(x, y, z) {
+  const u = 0.5 + Math.atan2(-z, x) / (2 * Math.PI), v = 0.5 - Math.asin(Math.max(-1, Math.min(1, y))) / Math.PI;
+  const px = Math.min(W - 1, Math.max(0, (u * W) | 0)), py = Math.min(H - 1, Math.max(0, (v * H) | 0));
+  return landPix[(py * W + px) * 4] > 100;
+}
+
+// ---------- pulls (visitors + moon + sun) ----------
+const MAXP = 6;
+const pulls = Array.from({ length:MAXP }, () => new THREE.Vector4());
+function tideAt(x, y, z) { let h = 0; for (const p of pulls) { const c = x*p.x + y*p.y + z*p.z; h += p.w * (1.5*c*c - 0.5); } return h; }
+
+// ---------- the dark Earth underneath ----------
+const sun = new THREE.Vector3(1, 0.3, 0.2).normalize();
+const baseU = { uLand:{ value:landTex }, uPulls:{ value:pulls }, uSun:{ value:sun }, uTime:{ value:0 } };
+const base = new THREE.Mesh(new THREE.SphereGeometry(R * 0.995, 160, 100), new THREE.ShaderMaterial({
+  uniforms:baseU, extensions:{ derivatives:true },
+  vertexShader:`varying vec3 vD; varying vec3 vW; void main(){ vD = normalize(position); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+  fragmentShader:`
+    uniform sampler2D uLand; uniform vec4 uPulls[${MAXP}]; uniform vec3 uSun; uniform float uTime;
+    varying vec3 vD; varying vec3 vW;
+    const float PI = 3.14159265;
+    float hash(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+    void main(){
+      vec3 d = normalize(vD);
+      vec2 uv = vec2(0.5 + atan(-d.z, d.x)/(2.0*PI), 0.5 - asin(clamp(d.y,-1.0,1.0))/PI);
+      float L = texture2D(uLand, uv).r;
+      float t = 0.0; for(int i=0;i<${MAXP};i++){ float c=dot(d,uPulls[i].xyz); t+=uPulls[i].w*(1.5*c*c-0.5); }
+      vec3 V = normalize(cameraPosition - vW);
+      float rim = pow(1.0 - max(dot(d, V), 0.0), 2.6);
+      float night = smoothstep(0.1, -0.25, dot(d, uSun));
+      vec3 sea = vec3(0.004, 0.012, 0.02) + vec3(0.02, 0.09, 0.12) * smoothstep(0.0, 1.3, t);
+      vec3 ground = vec3(0.012, 0.013, 0.014);
+      vec3 col = mix(sea, ground, smoothstep(0.45, 0.55, L));
+      float coast = smoothstep(0.2, 0.5, L) * (1.0 - smoothstep(0.5, 0.8, L));
+      col += vec3(0.25, 0.6, 0.65) * coast * (0.05 + 0.45 * smoothstep(0.2, 1.2, t));
+      // city lights on the night side
+      vec3 cell = floor(d * 260.0);
+      float city = step(0.985, hash(cell)) * step(0.6, L) * night;
+      col += vec3(1.0, 0.72, 0.4) * city * (0.6 + 0.4*sin(uTime*2.0 + hash(cell+3.0)*30.0));
+      col += vec3(0.08, 0.3, 0.36) * rim * 0.3;
+      gl_FragColor = vec4(col, 1.0);
+    }`
+}));
+scene.add(base);
+
+// atmosphere halo (back faces, additive)
+const atm = new THREE.Mesh(new THREE.SphereGeometry(R * 1.09, 96, 64), new THREE.ShaderMaterial({
+  side:THREE.BackSide, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
+  vertexShader:`varying vec3 vN; void main(){ vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader:`varying vec3 vN; void main(){ float f = pow(max(0.0, 0.72 - dot(vN, vec3(0.0,0.0,1.0))), 5.0) * 0.8; gl_FragColor = vec4(vec3(0.12,0.45,0.52)*f, 1.0); }`
+}));
+scene.add(atm);
+
+// ---------- plankton: particles drifting on the ocean, drawn as glowing streaks ----------
+const N = 70000;
+const P = new Float32Array(N * 3), age = new Float32Array(N), life = new Float32Array(N), seedA = new Float32Array(N);
+let s0 = 11; const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
+function spawn(i) {
+  for (let k = 0; k < 30; k++) {
+    const z = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z);
+    const x = r * Math.cos(a), y = z, w = r * Math.sin(a);
+    if (!isLand(x, y, w)) { P[i*3] = x; P[i*3+1] = y; P[i*3+2] = w; break; }
+  }
+  age[i] = 0; life[i] = 4 + rnd() * 9; seedA[i] = rnd();
+}
+for (let i = 0; i < N; i++) { spawn(i); age[i] = rnd() * life[i]; }
+
+const linePos = new Float32Array(N * 6), lineCol = new Float32Array(N * 6);
+const lineGeo = new THREE.BufferGeometry();
+lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3).setUsage(THREE.DynamicDrawUsage));
+lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3).setUsage(THREE.DynamicDrawUsage));
+const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+lines.frustumCulled = false; scene.add(lines);
+
+// ---------- weather: gyres (always) + storms (RNG, stand-in for live data) ----------
+const gyres = [ // direction, strength (sign = turning sense), radius
+  [ 0.55, 0.5, 0.65, 0.7, 0.35], [-0.5, 0.45, -0.7, -0.6, 0.35], [0.3,-0.55, 0.75,-0.6, 0.35],
+  [-0.6,-0.5,-0.6, 0.6, 0.35], [0.85,-0.3,-0.4, 0.5, 0.3]
+].map(g => { const v = new THREE.Vector3(g[0], g[1], g[2]).normalize(); return { c:v, s:g[3], r:g[4] }; });
+const storms = Array.from({ length:5 }, () => ({ c:new THREE.Vector3(), s:0, life:0, max:1, lat:0, lon:0, v:0 }));
+function newStorm(st) { st.lat = (rnd() - 0.5) * 1.2; st.lon = rnd() * Math.PI * 2; st.v = (rnd() - 0.5) * 0.08; st.life = 0; st.max = 18 + rnd() * 30; st.sign = st.lat > 0 ? 1 : -1; }
+storms.forEach(st => { newStorm(st); st.life = rnd() * st.max; });
+let stormsOn = true;
+
+const vel = new Float32Array(3);
+function flow(x, y, z, t) {
+  let vx = 0, vy = 0, vz = 0;
+  // zonal currents: east-west bands by latitude
+  const lat = Math.asin(y), band = Math.cos(lat * 3.0) * 0.12 + 0.03 * Math.sin(t * 0.1 + lat * 7.0);
+  let ex = -z, ez = x; const el = Math.hypot(ex, ez) || 1; vx += ex / el * band; vz += ez / el * band;
+  const swirl = (c, s, r, inward) => {
+    const dt = x*c.x + y*c.y + z*c.z, f = Math.exp(-(1 - dt) / (r * r * 0.5));
+    if (f < 0.01) return;
+    // rotation around c: c × d
+    vx += s * f * (c.y*z - c.z*y); vy += s * f * (c.z*x - c.x*z); vz += s * f * (c.x*y - c.y*x);
+    if (inward) { vx += inward * f * (c.x - x*dt); vy += inward * f * (c.y - y*dt); vz += inward * f * (c.z - z*dt); }
+  };
+  for (const gy of gyres) swirl(gy.c, gy.s * 0.5, gy.r, 0);
+  if (stormsOn) for (const st of storms) if (st.s > 0.01) swirl(st.c, st.sign * 2.2 * st.s, 0.16, 0.35 * st.s);
+  // the pull: water flows towards whoever pulls
+  for (let k = 0; k < MAXP - 2; k++) { const p = pulls[k]; if (p.w < 0.02) continue;
+    const dt = x*p.x + y*p.y + z*p.z, f = Math.max(0, dt) ** 6 * p.w * 0.08;
+    vx += f * (p.y*z - p.z*y) * 0.8; vy += f * (p.z*x - p.x*z) * 0.8; vz += f * (p.x*y - p.y*x) * 0.8; }
+  vel[0] = vx; vel[1] = vy; vel[2] = vz;
+}
+function stormAt(x, y, z) { let s = 0; if (!stormsOn) return 0; for (const st of storms) { const d = x*st.c.x + y*st.c.y + z*st.c.z; s += st.s * Math.exp(-(1 - d) / 0.012); } return Math.min(1, s); }
+
+// ---------- moons (glow sprites) ----------
+const mc = document.createElement('canvas'); mc.width = mc.height = 128;
+const mg = mc.getContext('2d'); const grd = mg.createRadialGradient(64,64,0,64,64,64);
+grd.addColorStop(0,'rgba(255,250,235,1)'); grd.addColorStop(0.12,'rgba(255,240,210,0.9)'); grd.addColorStop(0.35,'rgba(216,195,154,0.25)'); grd.addColorStop(1,'rgba(0,0,0,0)');
+mg.fillStyle = grd; mg.fillRect(0,0,128,128);
+const moonTex = new THREE.CanvasTexture(mc);
+const moons = pulls.slice(0, MAXP - 1).map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:moonTex, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false })); scene.add(s); return s; });
+
+// ---------- visitors ----------
+const you = { dir:new THREE.Vector3(0, 0, 1), s:0, target:0 };
+const wanderers = [0, 1, 2].map(i => ({ az:i * 2.1, el:0.15 - i * 0.12, v:(i % 2 ? -1 : 1) * (0.09 + i * 0.02), s:0, ph:i * 2.3 }));
+let crowd = true;
+const crowdBtn = document.getElementById('crowd'), stormBtn = document.getElementById('storms');
+crowdBtn.onclick = () => { crowd = !crowd; crowdBtn.classList.toggle('on', crowd); crowdBtn.textContent = crowd ? 'Visitors: auto' : 'Visitors: off'; };
+stormBtn.onclick = () => { stormsOn = !stormsOn; stormBtn.classList.toggle('on', stormsOn); };
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), sph = new THREE.Sphere(new THREE.Vector3(), R), hit = new THREE.Vector3();
+function aim(e) {
+  const r = canvas.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  if (ray.ray.intersectSphere(sph, hit)) you.dir.copy(hit).normalize();
+  else { ray.ray.closestPointToPoint(new THREE.Vector3(), hit); you.dir.copy(hit).normalize(); }
+}
+canvas.addEventListener('pointerdown', e => { aim(e); you.target = 1; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (you.target) aim(e); wake(); });
+const rel = () => { you.target = 0; }; canvas.addEventListener('pointerup', rel); canvas.addEventListener('pointercancel', rel);
+let idleT; function wake(){ document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3500); }
+wake();
+
+// ---------- post: bloom ----------
+const composer = new THREE.EffectComposer(renderer);
+composer.addPass(new THREE.RenderPass(scene, camera));
+const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.95, 0.55, 0.18);
+composer.addPass(bloom);
+function resize(){ const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h);
+  camera.aspect = w / h; camera.fov = camera.aspect < 0.8 ? 46 : 32; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ---------- frame ----------
+let time = 0; const tmp = new THREE.Vector3();
+function frame(dt) {
+  time += dt; baseU.uTime.value = time;
+  // camera: slow orbit (the Earth seems to turn)
+  const ca = time * 0.03 + 0.4;
+  camera.position.set(Math.sin(ca) * 4.4, 0.9 + 0.25 * Math.sin(time * 0.05), Math.cos(ca) * 4.4); camera.lookAt(0, 0, 0);
+  sun.set(Math.cos(time * 0.01 + 2.0), 0.3, Math.sin(time * 0.01 + 2.0)).normalize();
+
+  storms.forEach(st => { st.life += dt; st.lon += st.v * dt; if (st.life > st.max) newStorm(st);
+    st.s = Math.sin(Math.PI * st.life / st.max) ** 2; st.c.set(Math.cos(st.lat)*Math.cos(st.lon), Math.sin(st.lat), -Math.cos(st.lat)*Math.sin(st.lon)); });
+
+  you.s += (you.target * 1.25 - you.s) * Math.min(1, dt * (you.target ? 1.1 : 0.7));
+  pulls[0].set(you.dir.x, you.dir.y, you.dir.z, you.s);
+  wanderers.forEach((w, i) => {
+    w.az += w.v * dt; w.ph += dt * 0.18;
+    const want = crowd ? Math.max(0, Math.sin(w.ph)) ** 0.7 * 0.95 : 0;
+    w.s += (want - w.s) * Math.min(1, dt * 0.6);
+    const el = w.el + 0.15 * Math.sin(w.ph * 0.6);
+    pulls[1 + i].set(Math.sin(w.az)*Math.cos(el), Math.sin(el), Math.cos(w.az)*Math.cos(el), w.s);
+  });
+  const busy = Math.min(1, pulls.slice(0, 4).reduce((a, p) => a + p.w, 0));
+  const mA = time * 0.08 + 1.0;
+  pulls[4].set(Math.sin(mA)*0.95, 0.31, Math.cos(mA)*0.95, 0.85 * (1 - busy) + 0.12);           // the moon
+  pulls[5].set(sun.x, sun.y, sun.z, 0.18);                                                    // the sun (weaker)
+  for (let k = 0; k < MAXP - 1; k++) {
+    const p = pulls[k], m = moons[k];
+    const dist = k === 4 ? 2.4 : 2.0;
+    m.position.set(p.x * dist, p.y * dist, p.z * dist);
+    const sz = (k === 4 ? 0.2 : 0.12) + 0.12 * Math.min(1, p.w);
+    m.scale.set(sz, sz, 1); m.material.opacity = k === 0 ? 0 : Math.min(1, p.w * 1.4) * (k === 4 ? 0.8 : 0.9);
+  }
+
+  // particles
+  for (let i = 0; i < N; i++) {
+    const j = i * 3; let x = P[j], y = P[j+1], z = P[j+2];
+    flow(x, y, z, time);
+    x += vel[0] * dt; y += vel[1] * dt; z += vel[2] * dt;
+    const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l;
+    age[i] += dt;
+    if (age[i] > life[i] || isLand(x, y, z)) { spawn(i); x = P[j]; y = P[j+1]; z = P[j+2]; flow(x, y, z, time); }
+    else { P[j] = x; P[j+1] = y; P[j+2] = z; }
+    const t = tideAt(x, y, z), st = stormAt(x, y, z);
+    const r = R * (1 + 0.045 * t + 0.004);
+    const sp = Math.hypot(vel[0], vel[1], vel[2]);
+    const tl = 0.9 + 1.5 * st;                                      // trail length factor
+    const a = age[i] / life[i], fade = Math.min(1, a * 6) * Math.min(1, (1 - a) * 4);
+    const tw = 0.6 + 0.4 * Math.sin(time * (1.5 + seedA[i] * 3) + seedA[i] * 50);
+    let b = Math.min(0.34, 0.15 + Math.min(sp, 0.25) * 0.6 + Math.max(0, t) * 0.07 + st * 0.35) * fade * tw;
+    const k6 = i * 6;
+    linePos[k6] = x * r; linePos[k6+1] = y * r; linePos[k6+2] = z * r;
+    let tx = x - vel[0] * tl, ty = y - vel[1] * tl, tz = z - vel[2] * tl; const tl2 = Math.hypot(tx, ty, tz);
+    linePos[k6+3] = tx / tl2 * r; linePos[k6+4] = ty / tl2 * r; linePos[k6+5] = tz / tl2 * r;
+    // colour: deep teal -> cyan -> white where pulled up; storms a little violet
+    const hi = Math.min(1, Math.max(0, t) * 0.9);
+    const cr = (0.04 + 0.32 * hi * hi + 0.3 * st) * b, cg = (0.45 + 0.5 * hi) * b, cb = (0.6 + 0.35 * hi + 0.25 * st) * b;
+    lineCol[k6] = cr; lineCol[k6+1] = cg; lineCol[k6+2] = cb;
+    lineCol[k6+3] = cr * 0.05; lineCol[k6+4] = cg * 0.05; lineCol[k6+5] = cb * 0.05;
+  }
+  lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true;
+  composer.render();
+}
+window.__drift = { frame, you, pulls };
+let last = performance.now();
+if (!STILL) renderer.setAnimationLoop(now => { const dt = Math.min((now - last) / 1000, 0.05); last = now; frame(dt); });
+})();
+</script>
