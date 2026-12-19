@@ -68,6 +68,8 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Simulation of an LED-strip globe (`prototypes/led-globe/`): 32×48, 48×64 or 64×96 LEDs on meridians.
 - Finding: on a 1.5 m sphere, 48 strips are ~10 cm apart at the equator but LEDs only ~3 cm apart along a strip, so behind a diffuser you see **vertical bars of light**, not dots. Continents are still readable as dark shapes. More strips (or a staggered layout) would be needed for an even "plankton" look.
 
+- Decision: **LED globe rejected** (stripes instead of plankton, loses the recognisable Earth). **Projection stays the plan**, with Glow v1 as the visual base.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
