@@ -70,6 +70,10 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 
 - Decision: **LED globe rejected** (stripes instead of plankton, loses the recognisable Earth). **Projection stays the plan**, with Glow v1 as the visual base.
 
+## 19 Dec · Inspiration from my bachelor project (agora, ARCHITECT@WORK)
+- Repo: github.com/ArnoBoriau/BAP_A-W_Team11. Two players in two halls build one house; hand tracking (MediaPipe, pinch = click), body tracking (ml5 MoveNet), particle screens.
+- Useful for Drift: **presence** (someone really standing there vs walking past; the other screen pulses), **body-test** (a wall pushes out where your body is, movement sends ripples), **multiplayer-choices** (a group answers by where they stand, up to 6 people), **dots & lines** (dots connected by lines when close), an **abstract figure** from 17 pose points, and a WebSocket relay between two locations.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
