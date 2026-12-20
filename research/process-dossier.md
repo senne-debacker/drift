@@ -74,6 +74,13 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Repo: github.com/ArnoBoriau/BAP_A-W_Team11. Two players in two halls build one house; hand tracking (MediaPipe, pinch = click), body tracking (ml5 MoveNet), particle screens.
 - Useful for Drift: **presence** (someone really standing there vs walking past; the other screen pulses), **body-test** (a wall pushes out where your body is, movement sends ripples), **multiplayer-choices** (a group answers by where they stand, up to 6 people), **dots & lines** (dots connected by lines when close), an **abstract figure** from 17 pose points, and a WebSocket relay between two locations.
 
+## 20 Dec · Hand gestures (from agora)
+- The hand as the moon: **open hand** = pull (nearer = stronger), **fast movement** = stir (plankton lights up, like real bioluminescence), **fist then open** = gather, then a wave of light travels round the world.
+- Prototype `prototypes/hands/` (Vite + MediaPipe + Glow v1, mouse fallback). Tested with simulated input only.
+- Dark room problem: needs an IR camera + IR light or a Leap Motion. Fixed "stations" around the sphere make it clear where to stand.
+- Still not fully convinced by the concept → looking for new inspiration (20 interactive installations).
+- Note: **Studio DRIFT** (Amsterdam) is a well-known art studio. Name clash to consider.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
