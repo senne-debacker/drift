@@ -48,7 +48,7 @@ const W = 1024, H = 512, lc = document.createElement('canvas'); lc.width = W; lc
 const g = lc.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
 const proj = d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, H / 2]);
 g.beginPath(); d3.geoPath(proj, g)(topojson.feature(LAND, LAND.objects.land)); g.fillStyle = '#fff'; g.fill();
-const landTex = new THREE.CanvasTexture(lc);
+const landTex = new THREE.CanvasTexture(lc); landTex.flipY = false;
 
 const MAXP = 5;
 const pulls = Array.from({ length:MAXP }, () => new THREE.Vector4());

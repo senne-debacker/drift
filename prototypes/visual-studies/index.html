@@ -48,7 +48,7 @@ const proj = d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, 
 g.beginPath(); d3.geoPath(proj, g)(topojson.feature(LAND, LAND.objects.land)); g.fillStyle = '#fff'; g.fill();
 const soft = document.createElement('canvas'); soft.width = W; soft.height = H;
 const sg = soft.getContext('2d'); sg.filter = 'blur(3px)'; sg.drawImage(lc, 0, 0);
-const landTex = new THREE.CanvasTexture(soft); landTex.wrapS = THREE.RepeatWrapping;
+const landTex = new THREE.CanvasTexture(soft); landTex.flipY = false; landTex.wrapS = THREE.RepeatWrapping;
 
 // ---- geometry: icosphere, non-indexed, with each triangle's centre for the faceted look ----
 const geo = new THREE.IcosahedronGeometry(1, 30);

@@ -97,6 +97,8 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Q: is the weather accurate? No: 12 hand-picked, plausible regions (not today's weather). Live version: fetch a global grid from Open-Meteo Marine (waves, period) + forecast API (wind, rain, thunder) every hour.
 - Q: several people at once, each their own experience? Sphere separates the views naturally (each person sees their own side). Touch: IR camera inside the sphere sees several hands at once. Sound and feel must be personal per station: a directional speaker per side (or headphones), a floor plate with a tactile transducer per station, local light/wind effects.
 
+- Bug found by testing: the Earth was **upside down** in every shader-based prototype (the land texture was flipped vertically on upload). Fixed everywhere. Touch demo: drag beside the Earth to turn it.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).

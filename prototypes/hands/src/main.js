@@ -26,6 +26,7 @@ g.beginPath(); geoPath(proj, g)(feature(window.LAND, window.LAND.objects.land));
 const soft = document.createElement('canvas'); soft.width = W; soft.height = H
 const sg = soft.getContext('2d'); sg.filter = 'blur(3px)'; sg.drawImage(lc, 0, 0)
 const landTex = new THREE.CanvasTexture(soft)
+landTex.flipY = false // canvas row 0 = north
 
 // ---------- uniforms ----------
 const MAXP = 6
