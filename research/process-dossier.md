@@ -120,6 +120,13 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - People to contact: **Valery Vermeulen** (KASK): *Mikromedas*, music from deep-space data, i.e. audification; **IPEM (UGent)** / XRHill: a lie-down concert built on a data project.
 - Possible later: Wintercircus as a place to show Drift.
 
+## 20 Dec · Reference: Utsubo, 38 interactive installation ideas for museums
+- Source: utsubo.com/blog/interactive-installation-ideas-museums (a studio promoting its own work).
+- Closest to Drift: **Rain Room** (Random International: you stand in rain that does not touch you, weather as a bodily experience), **teamLab Botanical Garden** (reacts to the real weather), **Submergence** (Squidsoup: walk through 8,064 points of light, cf. Glow v1), **Heart Space** (Krista Kim: heartbeat becomes light), **Undercurrents** (Lozano-Hemmer: voices become light, echoes of earlier visitors), **Future World** (teamLab: visitors' drawings swim in a digital aquarium, cf. Creature).
+- Useful distinction: *interactive* (senses you and responds) vs *immersive* (surrounds you, the same for everyone). Drift should be both.
+- Advice: balance technical innovation with emotional impact; three layers (sensors, real-time software, output); measure success by dwell time.
+- Vision draft (20 Dec), three directions: "far away is closer than you think" / "the world is alive, right now" / "small things, big forces".
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
