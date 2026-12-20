@@ -115,6 +115,11 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Lesson: the best ones turn a data stream into a *world with a metaphor* (crowds, meteors, sound), not a chart.
 - Idea: **Creature fed by the world**: live global events (lightning, earthquakes, wind, ships) become food, shocks and currents in the ecosystem, so the creatures evolve with the real world.
 
+## 20 Dec · Local lead: Wintercircus Gent
+- The "Digital Art Expo" (Wintercircuit, 1-3 May 2026: interactive light installation round a LED wall) is over. Wintercircus itself is a venue for interactive tech art (first show: Bjørn Staal's *Entangled*, 2024).
+- People to contact: **Valery Vermeulen** (KASK): *Mikromedas*, music from deep-space data, i.e. audification; **IPEM (UGent)** / XRHill: a lie-down concert built on a data project.
+- Possible later: Wintercircus as a place to show Drift.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
