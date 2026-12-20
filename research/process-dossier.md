@@ -86,6 +86,9 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Lessons from the research: the strongest works use one simple physical act with a big effect (push, stand still, hand on a sensor), are multi-sensory, and carry a meaning.
 - Proposals: a physical moon on an arm you push around the Earth (orrery), touching the sphere itself (IR camera inside the sphere sees your fingers), heartbeat as tide, sound and a bass shaker so you feel the wave.
 
+- Own feedback: pushing a moon around (orrery) and the spring-tide moment feel **too much like a science exhibit**: rejected. **Touching the ocean**: keep. **Feel and hear it**: yes, with **audification**.
+- New direction to explore: *listen to the ocean with your hands*. Where you touch the sphere, you hear and feel the real sea of that place (live wave data played as sound), and the plankton lights up under your fingers.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
