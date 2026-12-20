@@ -81,6 +81,11 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Still not fully convinced by the concept → looking for new inspiration (20 interactive installations).
 - Note: **Studio DRIFT** (Amsterdam) is a well-known art studio. Name clash to consider.
 
+## 20 Dec · Rethinking the interaction for a smaller prototype
+- Reality: the full 1.2–1.5 m version is hard to build; the jury version will be a smaller proof of concept. It must still impress, and "a sensor that measures your body" is not enough: visitors should *experience* something.
+- Lessons from the research: the strongest works use one simple physical act with a big effect (push, stand still, hand on a sensor), are multi-sensory, and carry a meaning.
+- Proposals: a physical moon on an arm you push around the Earth (orrery), touching the sphere itself (IR camera inside the sphere sees your fingers), heartbeat as tide, sound and a bass shaker so you feel the wave.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
