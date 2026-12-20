@@ -94,6 +94,9 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Demo `prototypes/touch/`: hold the ocean and you hear the sea of that place (audified swell, surf at the real wave period, wind, rain, thunder). Holding longer = deeper in it: louder, the view leans in and trembles, rain streaks and lightning in storms. Several fingers = several seas.
 - Weather is simulated (12 believable regions); live data later.
 
+- Q: is the weather accurate? No: 12 hand-picked, plausible regions (not today's weather). Live version: fetch a global grid from Open-Meteo Marine (waves, period) + forecast API (wind, rain, thunder) every hour.
+- Q: several people at once, each their own experience? Sphere separates the views naturally (each person sees their own side). Touch: IR camera inside the sphere sees several hands at once. Sound and feel must be personal per station: a directional speaker per side (or headphones), a floor plate with a tactile transducer per station, local light/wind effects.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
