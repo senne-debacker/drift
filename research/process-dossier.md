@@ -105,6 +105,10 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Piste (ski with a balance board on a shared generative mountain), Resonance (music from everyday objects with contact mics), **Creature** (an artificial ecosystem in a terrarium that lives and evolves), Orchestra (an orchestra of visitors' phones), Mirror (a kinetic mirror of servo blocks).
 - Own reaction: **Creature is cool.**
 
+## 20 Dec · Reference: God's Eye View (github.com/bilawalsidhu/gods-eye-view)
+- Open-source (MIT) live 3D globe (CesiumJS) of public signals: flights, ships, satellites, wind (NOAA GFS / ECMWF), radar, lightning, cyclone advisories (NHC, JTWC), earthquakes (USGS), air quality, public cameras; voice questions; FLIR / night-vision looks.
+- Useful: a list of **keyless live sources** for real storms, wind and lightning (could replace the simulated weather in Touch). Contrast: it is deliberately informative ("spy cockpit"), the opposite of what I want.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
