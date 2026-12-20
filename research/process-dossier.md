@@ -109,6 +109,11 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Open-source (MIT) live 3D globe (CesiumJS) of public signals: flights, ships, satellites, wind (NOAA GFS / ECMWF), radar, lightning, cyclone advisories (NHC, JTWC), earthquakes (USGS), air quality, public cameras; voice questions; FLIR / night-vision looks.
 - Useful: a list of **keyless live sources** for real storms, wind and lightning (could replace the simulated weather in Touch). Contrast: it is deliberately informative ("spy cockpit"), the opposite of what I want.
 
+## 20 Dec · Reference: "Awesome Real-Time Data Visualizations" (Alicia Sykes, via r/visualization)
+- Reddit was not reachable; the list itself was partly. Most inspiring entries: **TxStreet** (blockchain transactions as crowds on a street), **GitHub Audio** (live commits as sound and bubbles), **Symphony** (Bitcoin transactions as a 3D space you fly through), **Meteor Showers** (commits as meteors).
+- Lesson: the best ones turn a data stream into a *world with a metaphor* (crowds, meteors, sound), not a chart.
+- Idea: **Creature fed by the world**: live global events (lightning, earthquakes, wind, ships) become food, shocks and currents in the ecosystem, so the creatures evolve with the real world.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
