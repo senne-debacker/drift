@@ -111,6 +111,7 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 
 ## 20 Dec · Reference: "Awesome Real-Time Data Visualizations" (Alicia Sykes, via r/visualization)
 - Reddit was not reachable; the list itself was partly. Most inspiring entries: **TxStreet** (blockchain transactions as crowds on a street), **GitHub Audio** (live commits as sound and bubbles), **Symphony** (Bitcoin transactions as a 3D space you fly through), **Meteor Showers** (commits as meteors).
+- Full list pasted later. Closest to my goal: **Listen to Wikipedia** (Hatnote: every edit is a tone and a bubble, calm and ambient), **BitListen** (Bitcoin transactions as bubbles and tones), **Stuff in Space**, **Globe of Economic Complexity** (each dot = $100M of trade), **Tor Flow**, **Submarine Cable Map**. Most others (flight/ship maps, cyber threat maps) are informative dashboards.
 - Lesson: the best ones turn a data stream into a *world with a metaphor* (crowds, meteors, sound), not a chart.
 - Idea: **Creature fed by the world**: live global events (lightning, earthquakes, wind, ships) become food, shocks and currents in the ecosystem, so the creatures evolve with the real world.
 
