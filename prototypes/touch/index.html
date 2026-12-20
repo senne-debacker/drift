@@ -1,0 +1,310 @@
+<title>Drift Touch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root { --bg:#020304; --fg:#e9e4d6; --muted:#6f6c65; --gold:#d8c39a; --line:#1f201d; color-scheme: dark; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:var(--fg); font:13px/1.4 "Syne", system-ui, sans-serif; overflow:hidden; user-select:none; -webkit-user-select:none; }
+  #c, #fx { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #c { touch-action:none; cursor:pointer; }
+  #fx { pointer-events:none; }
+  .intro { position:fixed; inset:0; display:grid; place-items:center; pointer-events:none; transition:opacity 1.2s; }
+  .intro p { font:italic 400 clamp(18px,2.6vw,26px) "Playfair Display", Georgia, serif; color:var(--muted); margin:0; margin-top:78vh; text-align:center; padding-inline:max(16px, env(safe-area-inset-left,0px)); }
+  body.played .intro { opacity:0; }
+  .bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+         padding-block:16px calc(16px + env(safe-area-inset-bottom,0px));
+         padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px));
+         transition:opacity 1s; pointer-events:none; }
+  .bar > * { pointer-events:auto; }
+  body.idle .bar { opacity:0; }
+  button { font:inherit; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); background:transparent; border:1px solid var(--line); padding:9px 12px; cursor:pointer; }
+  button:hover { color:var(--fg); } button.on { color:var(--gold); border-color:var(--gold); }
+  .place { margin-left:auto; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); text-align:right; }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital@1&family=Syne:wght@500&display=swap">
+<canvas id="c"></canvas>
+<canvas id="fx"></canvas>
+<div class="intro"><p>Put your hand on the ocean. Sound on.</p></div>
+<div class="bar">
+  <button id="info">Show place</button>
+  <span class="place" id="place"></span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.0/dist/d3-geo.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="land.js"></script>
+<script>
+(() => {
+const STILL = /still/.test(location.search);
+const canvas = document.getElementById('c'), fx = document.getElementById('fx'), fxg = fx.getContext('2d');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+const CAM0 = new THREE.Vector3(0, 0.35, 4.6);
+
+// ---------- land ----------
+const W = 2048, H = 1024, lc = document.createElement('canvas'); lc.width = W; lc.height = H;
+const g = lc.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+const proj = d3.geoEquirectangular().scale(W / (2 * Math.PI)).translate([W / 2, H / 2]);
+g.beginPath(); d3.geoPath(proj, g)(topojson.feature(LAND, LAND.objects.land)); g.fillStyle = '#fff'; g.fill();
+const landPix = g.getImageData(0, 0, W, H).data;
+const soft = document.createElement('canvas'); soft.width = W; soft.height = H;
+const sg = soft.getContext('2d'); sg.filter = 'blur(3px)'; sg.drawImage(lc, 0, 0);
+const landTex = new THREE.CanvasTexture(soft);
+const toDir = (lat, lon, out = new THREE.Vector3()) => { const a = lat * Math.PI / 180, b = lon * Math.PI / 180; return out.set(Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b)); };
+const isLand = d => { const u = 0.5 + Math.atan2(-d.z, d.x) / (2 * Math.PI), v = 0.5 - Math.asin(Math.max(-1, Math.min(1, d.y))) / Math.PI;
+  return landPix[(Math.min(H - 1, (v * H) | 0) * W + Math.min(W - 1, (u * W) | 0)) * 4] > 100; };
+
+// ---------- weather (simulated, but with a believable climate) ----------
+// hs = wave height (m), T = wave period (s), wind (m/s), rain 0..1, thunder 0..1
+const REGIONS = [
+  { name:'North Atlantic storm', lat:56, lon:-24, r:14, hs:9.5, T:13, wind:26, rain:0.85, thunder:0.7 },
+  { name:'Typhoon, Philippine Sea', lat:16, lon:131, r:9, hs:11, T:12, wind:38, rain:1, thunder:1 },
+  { name:'Southern Ocean', lat:-55, lon:20, r:18, hs:7, T:15, wind:20, rain:0.45, thunder:0 },
+  { name:'Southern Ocean', lat:-56, lon:140, r:18, hs:7.5, T:15, wind:21, rain:0.5, thunder:0 },
+  { name:'Southern Ocean', lat:-57, lon:-100, r:18, hs:6.5, T:14, wind:19, rain:0.4, thunder:0 },
+  { name:'North Sea, gale', lat:56, lon:4, r:5, hs:4.5, T:8, wind:19, rain:0.7, thunder:0.25 },
+  { name:'Gulf of Mexico, thunderstorms', lat:25, lon:-90, r:6, hs:2, T:6, wind:12, rain:0.9, thunder:0.9 },
+  { name:'Hawaiian trade swell', lat:20, lon:-155, r:12, hs:2.5, T:13, wind:9, rain:0.05, thunder:0 },
+  { name:'Mediterranean, calm', lat:37, lon:16, r:9, hs:0.4, T:4, wind:3, rain:0, thunder:0 },
+  { name:'Doldrums, Pacific', lat:3, lon:-120, r:16, hs:0.8, T:9, wind:2, rain:0.15, thunder:0.1 },
+  { name:'Indian Ocean, monsoon swell', lat:-10, lon:75, r:16, hs:3, T:12, wind:10, rain:0.2, thunder:0 },
+  { name:'Caribbean lagoon', lat:15, lon:-72, r:7, hs:0.5, T:5, wind:5, rain:0, thunder:0 },
+];
+REGIONS.forEach(r => r.dir = toDir(r.lat, r.lon));
+const BASE = { hs:1.6, T:9, wind:7, rain:0.1, thunder:0 };
+function weatherAt(d) {
+  let wsum = 1, out = { ...BASE }, best = null, bestW = 0;
+  const acc = { hs:BASE.hs, T:BASE.T, wind:BASE.wind, rain:BASE.rain, thunder:0 };
+  for (const r of REGIONS) {
+    const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(r.dir)))) * 180 / Math.PI;
+    const w = Math.exp(-(ang * ang) / (2 * r.r * r.r)) * 6;
+    if (w < 0.01) continue;
+    for (const k in acc) acc[k] += r[k] * w; wsum += w;
+    if (w > bestW) { bestW = w; best = r; }
+  }
+  for (const k in acc) out[k] = acc[k] / wsum;
+  out.name = bestW > 1.5 ? best.name : 'Open ocean';
+  out.land = isLand(d);
+  return out;
+}
+
+// ---------- globe (Glow v1 plankton) ----------
+const MAXT = 4;
+const touches = Array.from({ length:MAXT }, () => new THREE.Vector4(0, 0, 1, 0)); // local dir, intensity
+const stormsU = REGIONS.filter(r => r.hs > 4 || r.thunder > 0.5).slice(0, 8).map(r => new THREE.Vector4(r.dir.x, r.dir.y, r.dir.z, Math.min(1, r.hs / 10 + r.thunder * 0.3)));
+while (stormsU.length < 8) stormsU.push(new THREE.Vector4());
+const U = { uLand:{ value:landTex }, uTime:{ value:0 }, uTouch:{ value:touches }, uStorms:{ value:stormsU }, uFlash:{ value:0 } };
+const globe = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 48), new THREE.ShaderMaterial({
+  uniforms:U,
+  vertexShader:`varying vec3 vDir; varying vec3 vWorld; varying vec3 vN;
+    void main(){ vec3 d = normalize(position); vDir = d; vec4 wp = modelMatrix * vec4(d, 1.0); vWorld = wp.xyz; vN = normalize(mat3(modelMatrix)*d); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader:`
+    uniform sampler2D uLand; uniform float uTime; uniform vec4 uTouch[${MAXT}]; uniform vec4 uStorms[8]; uniform float uFlash;
+    varying vec3 vDir; varying vec3 vWorld; varying vec3 vN;
+    const float PI = 3.14159265;
+    float hash(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+    float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
+      return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+    float fbm(vec3 p){ float s=0.0,a=0.5; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=0.5;} return s; }
+    void main(){
+      vec3 d = normalize(vDir);
+      vec2 uv = vec2(0.5 + atan(-d.z, d.x)/(2.0*PI), 0.5 - asin(clamp(d.y,-1.0,1.0))/PI);
+      float L = texture2D(uLand, uv).r;
+      vec3 V = normalize(cameraPosition - vWorld);
+      float rim = pow(1.0 - max(dot(normalize(vN), V), 0.0), 3.0);
+      float s = 0.0; for (int i=0;i<8;i++){ float c = dot(d, uStorms[i].xyz); s += uStorms[i].w * smoothstep(0.975, 1.0, c); }
+      s = clamp(s, 0.0, 1.0);
+      vec3 q = d * 2.2;
+      vec3 warp = vec3(fbm(q + vec3(0.0, uTime*0.04, 0.0)), fbm(q + vec3(5.2, 1.3, uTime*0.035)), fbm(q + vec3(uTime*0.03, 9.1, 2.7))) - 0.5;
+      vec3 p = (d + warp * (0.12 + 0.1*s)) * 95.0 + vec3(uTime*0.6, uTime*0.25, -uTime*0.4);
+      vec3 cell = floor(p); float r = hash(cell);
+      vec3 c = fract(p) - 0.5 - (vec3(hash(cell+1.3), hash(cell+2.7), hash(cell+4.1)) - 0.5) * 0.6;
+      float dot1 = smoothstep(0.45, 0.0, length(c));
+      float tw = 0.5 + 0.5*sin(uTime*(1.0+3.0*r) + r*40.0);
+      float swell = 0.5 + 0.5*sin(dot(d, normalize(vec3(0.6,0.2,0.75))) * 18.0 - uTime*0.9 + fbm(d*3.0)*6.0);
+      float energy = 0.3 + 0.5*swell + 1.3*s*(0.5+0.5*sin(uTime*3.0 + r*20.0));
+      // hands: light under the fingers, rings spreading out
+      float touchGlow = 0.0;
+      for (int i=0;i<${MAXT};i++){
+        float a = acos(clamp(dot(d, uTouch[i].xyz), -1.0, 1.0));
+        float k = uTouch[i].w;
+        touchGlow += k * (exp(-a*a*120.0) * 2.5 + exp(-pow((a - fract(uTime*0.35 + float(i)*0.3)*0.5)*28.0, 2.0)) * (1.0 - fract(uTime*0.35 + float(i)*0.3)) * 1.6);
+      }
+      energy += touchGlow * 2.0;
+      float sea = 1.0 - smoothstep(0.4, 0.55, L);
+      vec3 glow = mix(vec3(0.1,0.55,0.75), vec3(0.6,1.0,0.92), clamp(touchGlow*0.6, 0.0, 1.0));
+      glow = mix(glow, vec3(0.5,0.5,0.95), s*0.35);
+      vec3 col = vec3(0.004, 0.01, 0.015);
+      col += glow * 2.6 * dot1 * step(0.6 - 0.45*clamp(energy,0.0,1.0), r) * (0.35+0.65*tw) * energy * sea;
+      col += glow * (0.03 + 0.18*clamp(touchGlow,0.0,1.5)) * sea;
+      float coast = smoothstep(0.3,0.5,L) * (1.0 - smoothstep(0.5,0.7,L));
+      col += vec3(0.2,0.5,0.55) * coast * 0.1;
+      col += vec3(0.1,0.35,0.45) * rim * 0.18;
+      col += vec3(0.75,0.8,1.0) * uFlash * (0.25 + 0.75*s) * sea;
+      gl_FragColor = vec4(col, 1.0);
+    }`
+}));
+globe.rotation.x = 0.3; scene.add(globe);
+
+// ---------- audio: one voice per hand ----------
+let ctx = null, master = null, noiseBuf = null;
+function initAudio() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  master = ctx.createGain(); master.gain.value = 0.9; master.connect(comp); comp.connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(2, ctx.sampleRate * 4, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const a = noiseBuf.getChannelData(ch); let b = 0; for (let i = 0; i < a.length; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; a[i] = w * 0.6 + b * 2.0; } }
+}
+// "audified" swell: a simulated sea-surface record (many wave components around the peak period),
+// played ~400x faster, so a 10 s swell becomes a 40 Hz rumble you feel more than hear.
+function swellBuffer(T, hs) {
+  const sr = ctx.sampleRate, len = sr * 6, buf = ctx.createBuffer(1, len, sr), a = buf.getChannelData(0);
+  const speed = 400, comps = [];
+  for (let k = 0; k < 40; k++) { const f = (1 / T) * (0.7 + Math.random() * 0.9); comps.push({ f: f * speed, ph: Math.random() * 6.28, amp: Math.exp(-Math.pow((f * T - 1) * 2.2, 2)) * (0.6 + Math.random() * 0.4) }); }
+  let mx = 0; for (let i = 0; i < len; i++) { let v = 0; const t = i / sr; for (const c of comps) v += c.amp * Math.sin(6.2832 * c.f * t + c.ph); a[i] = v; mx = Math.max(mx, Math.abs(v)); }
+  // a rough sea is not a clean sine: fold the crests
+  const drive = 1 + hs * 0.25; for (let i = 0; i < len; i++) a[i] = Math.tanh(a[i] / mx * drive) / Math.tanh(drive);
+  return buf;
+}
+function noiseSrc() { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.loopStart = Math.random(); s.start(0, Math.random() * 3); return s; }
+function makeVoice() {
+  const v = {}; v.out = ctx.createGain(); v.out.gain.value = 0; v.pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  (v.pan ? (v.out.connect(v.pan), v.pan.connect(master)) : v.out.connect(master));
+  // swell (audified)
+  v.swellGain = ctx.createGain(); v.swellLp = ctx.createBiquadFilter(); v.swellLp.type = 'lowpass'; v.swellLp.frequency.value = 160;
+  v.swellLp.connect(v.swellGain); v.swellGain.connect(v.out);
+  // surf: noise shaped by the waves arriving at their real rhythm
+  v.surfBp = ctx.createBiquadFilter(); v.surfBp.type = 'bandpass'; v.surfBp.Q.value = 0.6; v.surfGain = ctx.createGain(); v.surfGain.gain.value = 0;
+  noiseSrc().connect(v.surfBp); v.surfBp.connect(v.surfGain); v.surfGain.connect(v.out);
+  // wind
+  v.windBp = ctx.createBiquadFilter(); v.windBp.type = 'bandpass'; v.windBp.Q.value = 2.5; v.windGain = ctx.createGain(); v.windGain.gain.value = 0;
+  noiseSrc().connect(v.windBp); v.windBp.connect(v.windGain); v.windGain.connect(v.out);
+  // rain
+  v.rainHp = ctx.createBiquadFilter(); v.rainHp.type = 'highpass'; v.rainHp.frequency.value = 3500; v.rainGain = ctx.createGain(); v.rainGain.gain.value = 0;
+  noiseSrc().connect(v.rainHp); v.rainHp.connect(v.rainGain); v.rainGain.connect(v.out);
+  v.swellKey = ''; v.phase = Math.random() * 10; v.gust = 0; v.nextThunder = 3 + Math.random() * 5;
+  return v;
+}
+function setSwell(v, w) {
+  const key = Math.round(w.T) + ':' + Math.round(w.hs);
+  if (key === v.swellKey) return; v.swellKey = key;
+  const src = ctx.createBufferSource(); src.buffer = swellBuffer(w.T, w.hs); src.loop = true;
+  const gn = ctx.createGain(); gn.gain.value = 0; src.connect(gn); gn.connect(v.swellLp); src.start();
+  const t = ctx.currentTime; gn.gain.linearRampToValueAtTime(1, t + 0.8);
+  if (v.swellSrc) { const old = v.swellSrc, og = v.swellIn; og.gain.cancelScheduledValues(t); og.gain.setValueAtTime(og.gain.value, t); og.gain.linearRampToValueAtTime(0, t + 0.8); old.stop(t + 0.9); }
+  v.swellSrc = src; v.swellIn = gn;
+}
+function thunder(power, delay) {
+  const t = ctx.currentTime + delay, s = noiseSrc(), lp = ctx.createBiquadFilter(), gn = ctx.createGain();
+  lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(70, t + 3);
+  gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.9 * power, t + 0.05); gn.gain.exponentialRampToValueAtTime(0.001, t + 5);
+  s.connect(lp); lp.connect(gn); gn.connect(master); s.stop(t + 5.2);
+}
+
+// ---------- hands (pointers) ----------
+const hands = new Map(); // pointerId -> state
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), sph = new THREE.Sphere(new THREE.Vector3(), 1), hit = new THREE.Vector3();
+const inv = new THREE.Quaternion();
+function localDirAt(x, y) {
+  const r = canvas.getBoundingClientRect(); ndc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera); if (!ray.ray.intersectSphere(sph, hit)) return null;
+  inv.copy(globe.quaternion).invert(); return hit.clone().normalize().applyQuaternion(inv);
+}
+canvas.addEventListener('pointerdown', e => {
+  const d = localDirAt(e.clientX, e.clientY); if (!d) return;
+  initAudio(); document.body.classList.add('played');
+  if (hands.size >= MAXT) return;
+  canvas.setPointerCapture(e.pointerId);
+  const slot = [...Array(MAXT).keys()].find(i => ![...hands.values()].some(h => h.slot === i));
+  hands.set(e.pointerId, { slot, dir:d, sx:e.clientX, k:0, hold:0, voice:makeVoice(), w:weatherAt(d), down:true });
+  wake();
+});
+canvas.addEventListener('pointermove', e => { const h = hands.get(e.pointerId); wake(); if (!h) return; const d = localDirAt(e.clientX, e.clientY); if (d) { h.dir.copy(d); h.sx = e.clientX; } });
+const up = e => { const h = hands.get(e.pointerId); if (h) h.down = false; };
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+let showInfo = false;
+const infoBtn = document.getElementById('info'), placeEl = document.getElementById('place');
+infoBtn.onclick = () => { showInfo = !showInfo; infoBtn.classList.toggle('on', showInfo); placeEl.textContent = ''; };
+let idleT; function wake(){ document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3500); }
+wake();
+
+function resize(){ const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); fx.width = w * Math.min(devicePixelRatio, 2); fx.height = h * Math.min(devicePixelRatio, 2);
+  camera.aspect = w / h; camera.fov = camera.aspect < 0.8 ? 46 : 30; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ---------- loop ----------
+let time = 0, flash = 0, immersion = 0, shake = 0, rainAmt = 0;
+const drops = Array.from({ length:500 }, () => ({ x:Math.random(), y:Math.random(), l:0.5 + Math.random(), s:0.6 + Math.random() * 0.8 }));
+const tmpW = new THREE.Vector3();
+function frame(dt) {
+  time += dt; U.uTime.value = time;
+  if (hands.size === 0) globe.rotation.y += dt * 0.035;
+  let immTarget = 0, worst = null;
+  touches.forEach(t => t.w *= Math.max(0, 1 - dt * 2));
+  for (const [id, h] of hands) {
+    const v = h.voice;
+    h.w = weatherAt(h.dir);
+    h.hold = h.down ? h.hold + dt : 0;
+    const want = h.down ? Math.min(1, 0.35 + h.hold / 2.5) : 0;     // the longer you hold, the deeper you are in it
+    h.k += (want - h.k) * Math.min(1, dt * (h.down ? 1.5 : 1.2));
+    touches[h.slot].set(h.dir.x, h.dir.y, h.dir.z, h.w.land ? 0 : h.k);
+    const w = h.w, sea = w.land ? 0.15 : 1;
+    const storm = Math.min(1, Math.max(0, (w.hs - 1) / 9) * 0.7 + w.wind / 40 + w.thunder * 0.2);
+    // audio
+    if (ctx) {
+      setSwell(v, w);
+      const t = ctx.currentTime;
+      v.out.gain.setTargetAtTime(h.k * sea, t, 0.15);
+      v.swellGain.gain.setTargetAtTime(0.25 + 0.75 * Math.min(1, w.hs / 8), t, 0.3);
+      // waves arriving at their real period: a slow breath of surf
+      v.phase += dt / w.T * 6.2832;
+      const crest = Math.pow(0.5 + 0.5 * Math.sin(v.phase), 3 + (1 - storm) * 4);
+      v.surfBp.frequency.setTargetAtTime(380 + storm * 900 + crest * 500, t, 0.1);
+      v.surfGain.gain.setTargetAtTime((0.05 + 0.55 * Math.min(1, w.hs / 6)) * (0.25 + 0.75 * crest), t, 0.08);
+      v.gust += (Math.random() - 0.5) * dt * 3; v.gust *= 0.98;
+      const gust = Math.max(0, 0.6 + v.gust + 0.4 * Math.sin(time * (0.3 + storm)));
+      v.windBp.frequency.setTargetAtTime(250 + w.wind * 22 * gust, t, 0.2);
+      v.windGain.gain.setTargetAtTime(Math.pow(w.wind / 35, 1.6) * 0.9 * gust, t, 0.2);
+      v.rainGain.gain.setTargetAtTime(w.rain * 0.35, t, 0.3);
+      if (v.pan) v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, (h.sx / innerWidth - 0.5) * 1.6)), t, 0.1);
+      if (h.down && w.thunder > 0.3) { v.nextThunder -= dt; if (v.nextThunder < 0) { const delay = 0.3 + Math.random() * 1.8; flash = 1; thunder(w.thunder * h.k, delay); v.nextThunder = 5 + Math.random() * 9 / w.thunder; } }
+    }
+    if (h.down && !w.land && (!worst || storm > worst.storm)) worst = { storm, w, k:h.k };
+    if (!h.down && h.k < 0.01) { if (v.swellSrc) v.swellSrc.stop(); v.out.disconnect(); hands.delete(id); }
+  }
+  // the room follows the strongest storm you are touching
+  if (worst) immTarget = worst.storm * worst.k;
+  immersion += (immTarget - immersion) * Math.min(1, dt * (immTarget > immersion ? 0.8 : 0.6));
+  rainAmt += ((worst ? worst.w.rain * worst.k : 0) - rainAmt) * Math.min(1, dt);
+  flash = Math.max(0, flash - dt * 2.5); U.uFlash.value = flash > 0.6 ? flash : flash * 0.5;
+  // camera leans in and trembles with the sea
+  shake = immersion * (worst ? Math.min(1, worst.w.hs / 10) : 0);
+  camera.position.copy(CAM0).multiplyScalar(1 - 0.12 * immersion);
+  camera.position.x += Math.sin(time * 13.1) * 0.012 * shake + Math.sin(time * 2.1) * 0.02 * shake;
+  camera.position.y += Math.sin(time * 11.7) * 0.012 * shake + Math.sin(time * 1.4) * 0.025 * shake;
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+  // overlay: rain, darkness, lightning
+  const Wd = fx.width, Hd = fx.height; fxg.clearRect(0, 0, Wd, Hd);
+  if (immersion > 0.01 || flash > 0.01) {
+    const grd = fxg.createRadialGradient(Wd/2, Hd/2, Math.min(Wd, Hd) * 0.25, Wd/2, Hd/2, Math.max(Wd, Hd) * 0.75);
+    grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, `rgba(0,2,4,${0.75 * immersion})`); fxg.fillStyle = grd; fxg.fillRect(0, 0, Wd, Hd);
+    const n = Math.floor(drops.length * rainAmt);
+    fxg.strokeStyle = `rgba(170,200,215,${0.12 + 0.25 * rainAmt})`; fxg.lineWidth = Math.max(1, Wd / 1400);
+    fxg.beginPath();
+    for (let i = 0; i < n; i++) { const d = drops[i]; d.y += dt * 1.6 * d.s; d.x += dt * 0.25 * (worst ? worst.w.wind / 30 : 0); if (d.y > 1) { d.y -= 1.05; d.x = Math.random(); }
+      const x = (d.x % 1) * Wd, y = d.y * Hd, L = d.l * Hd * 0.04; fxg.moveTo(x, y); fxg.lineTo(x + L * 0.25 * (worst ? worst.w.wind / 30 : 0), y + L); }
+    fxg.stroke();
+    if (flash > 0.01) { fxg.fillStyle = `rgba(210,225,255,${0.35 * flash * flash})`; fxg.fillRect(0, 0, Wd, Hd); }
+  }
+  if (showInfo) { const h = [...hands.values()].find(h => h.down); placeEl.textContent = h ? (h.w.land ? 'Land' : `${h.w.name} · waves ${h.w.hs.toFixed(1)} m · wind ${Math.round(h.w.wind)} m/s`) : ''; }
+}
+window.__drift = { frame, hands, localDirAt, weatherAt, toDir, globe, press:(lat, lon) => { const d = toDir(lat, lon); hands.set(99, { slot:0, dir:d, sx:innerWidth/2, k:0, hold:0, voice:null, w:weatherAt(d), down:true }); } };
+let last = performance.now();
+if (!STILL) renderer.setAnimationLoop(now => { const dt = Math.min((now - last) / 1000, 0.05); last = now; frame(dt); });
+})();
+</script>

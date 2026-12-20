@@ -89,6 +89,11 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Own feedback: pushing a moon around (orrery) and the spring-tide moment feel **too much like a science exhibit**: rejected. **Touching the ocean**: keep. **Feel and hear it**: yes, with **audification**.
 - New direction to explore: *listen to the ocean with your hands*. Where you touch the sphere, you hear and feel the real sea of that place (live wave data played as sound), and the plankton lights up under your fingers.
 
+## 20 Dec · Demo: Touch
+- Idea refined: *you feel the climate of a place*. Question: how do we make people feel they are suddenly in a storm?
+- Demo `prototypes/touch/`: hold the ocean and you hear the sea of that place (audified swell, surf at the real wave period, wind, rain, thunder). Holding longer = deeper in it: louder, the view leans in and trembles, rain streaks and lightning in storms. Several fingers = several seas.
+- Weather is simulated (12 believable regions); live data later.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
