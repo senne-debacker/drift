@@ -101,6 +101,10 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 
 - Own verdict: the Touch demo is already an experience, but needs fine-tuning before the real build. Next: feedback from my coach.
 
+## 20 Dec · Five fresh concepts from zero
+- Piste (ski with a balance board on a shared generative mountain), Resonance (music from everyday objects with contact mics), **Creature** (an artificial ecosystem in a terrarium that lives and evolves), Orchestra (an orchestra of visitors' phones), Mirror (a kinetic mirror of servo blocks).
+- Own reaction: **Creature is cool.**
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
