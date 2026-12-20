@@ -99,6 +99,8 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 
 - Bug found by testing: the Earth was **upside down** in every shader-based prototype (the land texture was flipped vertically on upload). Fixed everywhere. Touch demo: drag beside the Earth to turn it.
 
+- Own verdict: the Touch demo is already an experience, but needs fine-tuning before the real build. Next: feedback from my coach.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
