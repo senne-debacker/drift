@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drift · hands</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@500&display=swap">
+  <style>
+    html, body { margin:0; height:100%; background:#030405; color:#e9e4d6; font:13px/1.4 "Syne", system-ui, sans-serif; overflow:hidden; }
+    canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+    .bar { position:fixed; left:16px; right:16px; bottom:16px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    button { font:inherit; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:#8a877e; background:transparent; border:1px solid #2a2b27; padding:9px 12px; cursor:pointer; }
+    button:hover { color:#e9e4d6; } button.on { color:#d8c39a; border-color:#d8c39a; }
+    .status { margin-left:auto; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#76736b; text-align:right; }
+    video { display:none; }
+  </style>
+  <script type="module" crossorigin src="./assets/index-BgfO9HvR.js"></script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <video id="video" playsinline muted></video>
+  <div class="bar">
+    <button id="cam">Start camera</button>
+    <button id="crowd" class="on">Visitors: auto</button>
+    <span class="status" id="status">Mouse: hold = pull · move fast = stir · right-hold then release = wave</span>
+  </div>
+  <script src="./land.js"></script>
+</body>
+</html>
