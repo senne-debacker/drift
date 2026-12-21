@@ -127,6 +127,14 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Advice: balance technical innovation with emotional impact; three layers (sensors, real-time software, output); measure success by dwell time.
 - Vision draft (20 Dec), three directions: "far away is closer than you think" / "the world is alive, right now" / "small things, big forces".
 
+## 21 Dec · Room simulator: six experiences at 1:1 (prototypes/simulator)
+- Asked for: "I really want to experience how this feels": a 3D simulator of the 3 best options so far + the 3 best new ones.
+- Built: first-person walk through an 11 × 11 m dark gallery, a 1.3 m sphere on a pedestal (projector hole at the bottom), 3 simulated visitors who walk up and touch it (multi-user), hand silhouettes, HRTF spatial sound, floor shake (stand-in for a transducer), bloom.
+- Ours: **Glow** (plankton wakes up near people, ripples from hands), **Touch** (stand in the weather of a place: swell audified, rain + lightning + darkness in the room, stations with directional speakers), **Creature** (glass sphere ecosystem: boids that eat, split, mutate; holding feeds = selects for curiosity, tapping = selects for shyness; food from lightning).
+- New: **Drift** (release a light that drifts on a stream-function model of the gyres, with Ekman convergence so lights gather in garbage-patch zones; after Undercurrents), **Submerge** (the sea of the touched place fills the room as ~30,000 hanging LEDs; storms put you under water: blue veil, muffled sound; after Submergence + Rain Room), **Pulse** (simulated live lightning (~34/s, afternoon-weighted hotspots) and earthquakes (plate boundaries, sped up), real day/night, heartbeat rings from hands; after Listen to Wikipedia + Heart Space).
+- Multi-user observations from building it: Submerge has one shared room-sea (who decides? last touch wins for now); Touch and Pulse are personal per station; Drift and Creature are shared memories that grow over the exhibition.
+- Not yet: real data, real sound check by ear, a real projector test.
+
 ## Open questions
 - Live data source for global waves/wind (Open-Meteo grid vs. other) and update rate.
 - What the Glow style looks like in fisheye on a real sphere (resolution, brightness).
