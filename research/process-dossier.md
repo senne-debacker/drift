@@ -133,6 +133,7 @@ Running log of decisions, research and experiments. Short entries; the blog has 
 - Ours: **Glow** (plankton wakes up near people, ripples from hands), **Touch** (stand in the weather of a place: swell audified, rain + lightning + darkness in the room, stations with directional speakers), **Creature** (glass sphere ecosystem: boids that eat, split, mutate; holding feeds = selects for curiosity, tapping = selects for shyness; food from lightning).
 - New: **Drift** (release a light that drifts on a stream-function model of the gyres, with Ekman convergence so lights gather in garbage-patch zones; after Undercurrents), **Submerge** (the sea of the touched place fills the room as ~30,000 hanging LEDs; storms put you under water: blue veil, muffled sound; after Submergence + Rain Room), **Pulse** (simulated live lightning (~34/s, afternoon-weighted hotspots) and earthquakes (plate boundaries, sped up), real day/night, heartbeat rings from hands; after Listen to Wikipedia + Heart Space).
 - Multi-user observations from building it: Submerge has one shared room-sea (who decides? last touch wins for now); Touch and Pulse are personal per station; Drift and Creature are shared memories that grow over the exhibition.
+- Artifact (private): https://claude.ai/artifact/8txTG9X8jPeGLfLsCzHpe6
 - Not yet: real data, real sound check by ear, a real projector test.
 
 ## Open questions
